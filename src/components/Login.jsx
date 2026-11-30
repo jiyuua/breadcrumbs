@@ -3,10 +3,23 @@ import { Link, useNavigate } from "react-router";
 import { AuthContext } from "../context/AuthContext";
 import axios from "../api/axios";
 import ProfileAvatar from "./ProfileAvatar";
+import PreferencesForm from "./PreferencesForm";
 import nycSunset from "../assets/nyc-sunset-2.jpg";
 import "./Login.css";
 
 const LOGIN_URL = "/auth/login";
+
+// check if user has previously selected preferences
+const hasSelectedPreferences = (preferences) =>
+   Boolean(
+      preferences &&
+      ((Array.isArray(preferences.interests) && preferences.interests.length > 0) ||
+         (Array.isArray(preferences.boroughs) && preferences.boroughs.length > 0) ||
+         (Array.isArray(preferences.transportation) &&
+            preferences.transportation.length > 0) ||
+         preferences.availableHours != null ||
+         preferences.maxTravelMinutes != null),
+   );
 
 const Login = () => {
    const navigate = useNavigate();
@@ -19,6 +32,8 @@ const Login = () => {
    const [errorMsg, setErrorMsg] = useState("");
    const [showPassword, setShowPassword] = useState(false);
    const [rememberMe, setRememberMe] = useState(true);
+   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
    useEffect(() => {
       userRef.current.focus();
@@ -26,17 +41,17 @@ const Login = () => {
 
    const handleSubmit = async (e) => {
       e.preventDefault();
+      setErrorMsg("");
+      setIsLoggingIn(true);
 
+      let user;
       try {
          const response = await axios.post(
             LOGIN_URL,
             { email, password },
             { withCredentials: true },
          );
-         setAuth({ user: response.data.user });
-         navigate("/profile", { replace: true });
-         setEmail("");
-         setPassword("");
+         user = response.data.user;
       } catch (error) {
          if (!error?.response) {
             setErrorMsg("No Server Response");
@@ -48,7 +63,37 @@ const Login = () => {
             setErrorMsg("Login Failed");
          }
          errRef.current.focus();
+         setIsLoggingIn(false);
+         return;
       }
+
+      setAuth({ user });
+      setEmail("");
+      setPassword("");
+
+      try {
+         const { data } = await axios.get("/preferences", {
+            withCredentials: true,
+         });
+         if (hasSelectedPreferences(data?.preferences)) {
+            navigate("/profile", { replace: true });
+         } else {
+            setShowPreferencesModal(true);
+         }
+      } catch (error) {
+         setErrorMsg(
+            error?.response?.data?.error ??
+               "Login succeeded, but we couldn't check your preferences. Refresh and try again.",
+         );
+         errRef.current.focus();
+      } finally {
+         setIsLoggingIn(false);
+      }
+   };
+
+   const continueToProfile = () => {
+      setShowPreferencesModal(false);
+      navigate("/profile", { replace: true });
    };
 
    return (
@@ -192,8 +237,12 @@ const Login = () => {
                         <a href="#forgot-password">Forgot password?</a>
                      </div>
 
-                     <button className="login-submit" type="submit">
-                        Log In <span aria-hidden="true">→</span>
+                     <button
+                        className="login-submit"
+                        type="submit"
+                        disabled={isLoggingIn}>
+                        {isLoggingIn ? "Checking..." : "Log In"}{" "}
+                        <span aria-hidden="true">→</span>
                      </button>
                   </form>
 
@@ -230,6 +279,25 @@ const Login = () => {
                </div>
             </section>
          </main>
+         {showPreferencesModal && (
+            <div className="preferences-modal-backdrop">
+               <section
+                  className="preferences-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="preferences-modal-title">
+                  <h2 id="preferences-modal-title">Personalize your adventures</h2>
+                  <p>Choose at least one preference to get started.</p>
+                  <PreferencesForm requireSelection onSaved={continueToProfile} />
+                  <button
+                     className="preferences-modal-skip"
+                     type="button"
+                     onClick={continueToProfile}>
+                     Skip for now
+                  </button>
+               </section>
+            </div>
+         )}
       </>
    );
 };
