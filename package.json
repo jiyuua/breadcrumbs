@@ -11,15 +11,18 @@
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
+    "@supabase/server": "^1.9.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "axios": "^1.20.0",
     "leaflet": "^1.9.4",
+    "multer": "^2.5.0",
     "pg": "^8.23.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-leaflet": "^5.0.0-rc.2",
-    "react-router": "^7.18.4"
+    "react-router": "^7.18.4",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

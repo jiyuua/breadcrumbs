@@ -11,13 +11,12 @@ const { Pool } = require("pg");
 const upload = require("./memoryUpload");
 
 const {
-    processMemoryPhoto,
-    uploadMemoryPhoto,
-    deleteMemoryPhoto
+   processMemoryPhoto,
+   uploadMemoryPhoto,
+   deleteMemoryPhoto,
 } = require("./memoryPhotoStorage");
 
 const { supabase, storageBucket } = require("./supabaseStorage");
-
 
 // PostgreSQL connection pool for storing sessions
 const sessionPool = new Pool({
@@ -347,1374 +346,1295 @@ app.post("/api/auth/logout", (req, res) => {
 
 // Search for other Breadcrumbs users
 app.get("/api/users/search", async (req, res) => {
-    try {
-        // Require an authenticated user
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require an authenticated user
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const { q } = req.query;
+      const { q } = req.query;
 
-        // Validate the search query
-        if (
-            typeof q !== "string" ||
-            q.trim().length < 2 ||
-            q.trim().length > 100
-        ) {
-            return res.status(400).json({
-                message: "Search must contain 2 to 100 characters"
-            });
-        }
+      // Validate the search query
+      if (typeof q !== "string" || q.trim().length < 2 || q.trim().length > 100) {
+         return res.status(400).json({
+            message: "Search must contain 2 to 100 characters",
+         });
+      }
 
-        // Search for users by name
-        const users = await prisma.user.findMany({
-            where: {
-                id: {
-                    not: req.session.userId
-                },
-                name: {
-                    contains: q.trim(),
-                    mode: "insensitive"
-                }
+      // Search for users by name
+      const users = await prisma.user.findMany({
+         where: {
+            id: {
+               not: req.session.userId,
             },
-            select: {
-                id: true,
-                name: true
+            name: {
+               contains: q.trim(),
+               mode: "insensitive",
             },
-            orderBy: [
-                { name: "asc" },
-                { id: "asc" }
-            ],
-            take: 20
-        });
+         },
+         select: {
+            id: true,
+            name: true,
+         },
+         orderBy: [{ name: "asc" }, { id: "asc" }],
+         take: 20,
+      });
 
-        res.set("Cache-Control", "no-store");
+      res.set("Cache-Control", "no-store");
 
-        return res.status(200).json({
-            users
-        });
+      return res.status(200).json({
+         users,
+      });
+   } catch (error) {
+      console.error("User search error:", error);
 
-    } catch (error) {
-        console.error("User search error:", error);
-
-        return res.status(500).json({
-            message: "Unable to search for users"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to search for users",
+      });
+   }
 });
 
 // Send a friend request
 app.post("/api/friends/requests", async (req, res) => {
-    try {
-        // Require authentication
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require authentication
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requesterId = req.session.userId;
-        const { receiverId } = req.body || {};
+      const requesterId = req.session.userId;
+      const { receiverId } = req.body || {};
 
-        // Validate the receiver ID
-        if (
-            !Number.isSafeInteger(receiverId) ||
-            receiverId <= 0 ||
-            receiverId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid receiver ID"
-            });
-        }
+      // Validate the receiver ID
+      if (
+         !Number.isSafeInteger(receiverId) ||
+         receiverId <= 0 ||
+         receiverId > 2147483647
+      ) {
+         return res.status(400).json({
+            message: "Invalid receiver ID",
+         });
+      }
 
-        // Prevent users from requesting themselves
-        if (requesterId === receiverId) {
-            return res.status(400).json({
-                message: "You cannot send yourself a friend request"
-            });
-        }
+      // Prevent users from requesting themselves
+      if (requesterId === receiverId) {
+         return res.status(400).json({
+            message: "You cannot send yourself a friend request",
+         });
+      }
 
-        // Verify that the receiving user exists
-        const receiver = await prisma.user.findUnique({
-            where: {
-                id: receiverId
-            },
-            select: {
-                id: true
-            }
-        });
+      // Verify that the receiving user exists
+      const receiver = await prisma.user.findUnique({
+         where: {
+            id: receiverId,
+         },
+         select: {
+            id: true,
+         },
+      });
 
-        if (!receiver) {
-            return res.status(404).json({
-                message: "User not found"
-            });
-        }
+      if (!receiver) {
+         return res.status(404).json({
+            message: "User not found",
+         });
+      }
 
-        // Check for an existing friendship in either direction
-        const existingFriendship = await prisma.friendship.findFirst({
-            where: {
-                OR: [
-                    { requesterId, receiverId },
-                    {
-                        requesterId: receiverId,
-                        receiverId: requesterId
-                    }
-                ]
-            }
-        });
+      // Check for an existing friendship in either direction
+      const existingFriendship = await prisma.friendship.findFirst({
+         where: {
+            OR: [
+               { requesterId, receiverId },
+               {
+                  requesterId: receiverId,
+                  receiverId: requesterId,
+               },
+            ],
+         },
+      });
 
-        if (existingFriendship) {
-            return res.status(409).json({
-                message: "A friendship or request already exists",
-                status: existingFriendship.status
-            });
-        }
+      if (existingFriendship) {
+         return res.status(409).json({
+            message: "A friendship or request already exists",
+            status: existingFriendship.status,
+         });
+      }
 
-        // Create the friend request
-        const friendship = await prisma.friendship.create({
-            data: {
-                requesterId,
-                receiverId,
-                status: "PENDING"
-            }
-        });
+      // Create the friend request
+      const friendship = await prisma.friendship.create({
+         data: {
+            requesterId,
+            receiverId,
+            status: "PENDING",
+         },
+      });
 
-        return res.status(201).json({
-            message: "Friend request sent successfully",
-            friendship
-        });
+      return res.status(201).json({
+         message: "Friend request sent successfully",
+         friendship,
+      });
+   } catch (error) {
+      // Handle simultaneous duplicate requests
+      if (error.code === "P2002") {
+         return res.status(409).json({
+            message: "A friendship or request already exists",
+         });
+      }
 
-    } catch (error) {
-        // Handle simultaneous duplicate requests
-        if (error.code === "P2002") {
-            return res.status(409).json({
-                message: "A friendship or request already exists"
-            });
-        }
+      console.error("Friend request error:", error);
 
-        console.error("Friend request error:", error);
-
-        return res.status(500).json({
-            message: "Unable to send friend request"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to send friend request",
+      });
+   }
 });
 // Get incoming pending friend requests
 app.get("/api/friends/requests/incoming", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requests = await prisma.friendship.findMany({
-            where: {
-                receiverId: req.session.userId,
-                status: "PENDING"
+      const requests = await prisma.friendship.findMany({
+         where: {
+            receiverId: req.session.userId,
+            status: "PENDING",
+         },
+         select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            requester: {
+               select: {
+                  id: true,
+                  name: true,
+               },
             },
-            select: {
-                id: true,
-                status: true,
-                createdAt: true,
-                requester: {
-                    select: {
-                        id: true,
-                        name: true
-                    }
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+         },
+         orderBy: {
+            createdAt: "desc",
+         },
+      });
 
-        return res.status(200).json({
-            requests
-        });
+      return res.status(200).json({
+         requests,
+      });
+   } catch (error) {
+      console.error("Incoming friend requests error:", error);
 
-    } catch (error) {
-        console.error("Incoming friend requests error:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve incoming requests"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve incoming requests",
+      });
+   }
 });
 // Get outgoing pending friend requests
 app.get("/api/friends/requests/outgoing", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requests = await prisma.friendship.findMany({
-            where: {
-                requesterId: req.session.userId,
-                status: "PENDING"
+      const requests = await prisma.friendship.findMany({
+         where: {
+            requesterId: req.session.userId,
+            status: "PENDING",
+         },
+         select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            receiver: {
+               select: {
+                  id: true,
+                  name: true,
+               },
             },
-            select: {
-                id: true,
-                status: true,
-                createdAt: true,
-                receiver: {
-                    select: {
-                        id: true,
-                        name: true
-                    }
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+         },
+         orderBy: {
+            createdAt: "desc",
+         },
+      });
 
-        return res.status(200).json({
-            requests
-        });
+      return res.status(200).json({
+         requests,
+      });
+   } catch (error) {
+      console.error("Outgoing friend requests error:", error);
 
-    } catch (error) {
-        console.error("Outgoing friend requests error:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve outgoing requests"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve outgoing requests",
+      });
+   }
 });
 // Accept a pending friend request
 app.patch("/api/friends/requests/:requestId/accept", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requestId = Number(req.params.requestId);
-        const userId = req.session.userId;
+      const requestId = Number(req.params.requestId);
+      const userId = req.session.userId;
 
-        // Validate the request ID
-        if (
-            !Number.isSafeInteger(requestId) ||
-            requestId <= 0 ||
-            requestId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid request ID"
-            });
-        }
+      // Validate the request ID
+      if (!Number.isSafeInteger(requestId) || requestId <= 0 || requestId > 2147483647) {
+         return res.status(400).json({
+            message: "Invalid request ID",
+         });
+      }
 
-        // Only the receiver can accept a pending request
-        const result = await prisma.friendship.updateMany({
-            where: {
-                id: requestId,
-                receiverId: userId,
-                status: "PENDING"
-            },
-            data: {
-                status: "ACCEPTED"
-            }
-        });
+      // Only the receiver can accept a pending request
+      const result = await prisma.friendship.updateMany({
+         where: {
+            id: requestId,
+            receiverId: userId,
+            status: "PENDING",
+         },
+         data: {
+            status: "ACCEPTED",
+         },
+      });
 
-        if (result.count === 0) {
-            return res.status(404).json({
-                message: "Pending friend request not found"
-            });
-        }
+      if (result.count === 0) {
+         return res.status(404).json({
+            message: "Pending friend request not found",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Friend request accepted successfully",
-            requestId,
-            status: "ACCEPTED"
-        });
+      return res.status(200).json({
+         message: "Friend request accepted successfully",
+         requestId,
+         status: "ACCEPTED",
+      });
+   } catch (error) {
+      console.error("Accept friend request error:", error);
 
-    } catch (error) {
-        console.error("Accept friend request error:", error);
-
-        return res.status(500).json({
-            message: "Unable to accept friend request"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to accept friend request",
+      });
+   }
 });
 // Decline a pending friend request
 app.patch("/api/friends/requests/:requestId/decline", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requestId = Number(req.params.requestId);
-        const userId = req.session.userId;
+      const requestId = Number(req.params.requestId);
+      const userId = req.session.userId;
 
-        // Validate the request ID
-        if (
-            !Number.isSafeInteger(requestId) ||
-            requestId <= 0 ||
-            requestId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid request ID"
-            });
-        }
+      // Validate the request ID
+      if (!Number.isSafeInteger(requestId) || requestId <= 0 || requestId > 2147483647) {
+         return res.status(400).json({
+            message: "Invalid request ID",
+         });
+      }
 
-        // Only the receiver can decline a pending request
-        const result = await prisma.friendship.updateMany({
-            where: {
-                id: requestId,
-                receiverId: userId,
-                status: "PENDING"
-            },
-            data: {
-                status: "DECLINED"
-            }
-        });
+      // Only the receiver can decline a pending request
+      const result = await prisma.friendship.updateMany({
+         where: {
+            id: requestId,
+            receiverId: userId,
+            status: "PENDING",
+         },
+         data: {
+            status: "DECLINED",
+         },
+      });
 
-        if (result.count === 0) {
-            return res.status(404).json({
-                message: "Pending friend request not found"
-            });
-        }
+      if (result.count === 0) {
+         return res.status(404).json({
+            message: "Pending friend request not found",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Friend request declined successfully",
-            requestId,
-            status: "DECLINED"
-        });
+      return res.status(200).json({
+         message: "Friend request declined successfully",
+         requestId,
+         status: "DECLINED",
+      });
+   } catch (error) {
+      console.error("Decline friend request error:", error);
 
-    } catch (error) {
-        console.error("Decline friend request error:", error);
-
-        return res.status(500).json({
-            message: "Unable to decline friend request"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to decline friend request",
+      });
+   }
 });
 // Get all accepted friends of the logged-in user
 app.get("/api/friends", async (req, res) => {
-    try {
-        // Require authentication
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require authentication
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const userId = req.session.userId;
+      const userId = req.session.userId;
 
-        // Find accepted friendships in either direction
-        const friendships = await prisma.friendship.findMany({
-            where: {
-                status: "ACCEPTED",
-                OR: [
-                    { requesterId: userId },
-                    { receiverId: userId }
-                ]
+      // Find accepted friendships in either direction
+      const friendships = await prisma.friendship.findMany({
+         where: {
+            status: "ACCEPTED",
+            OR: [{ requesterId: userId }, { receiverId: userId }],
+         },
+         select: {
+            id: true,
+            requesterId: true,
+            updatedAt: true,
+            requester: {
+               select: {
+                  id: true,
+                  name: true,
+               },
             },
-            select: {
-                id: true,
-                requesterId: true,
-                updatedAt: true,
-                requester: {
-                    select: {
-                        id: true,
-                        name: true
-                    }
-                },
-                receiver: {
-                    select: {
-                        id: true,
-                        name: true
-                    }
-                }
+            receiver: {
+               select: {
+                  id: true,
+                  name: true,
+               },
             },
-            orderBy: {
-                updatedAt: "desc"
-            }
-        });
+         },
+         orderBy: {
+            updatedAt: "desc",
+         },
+      });
 
-        // Return the other user in each friendship
-        const friends = friendships.map(friendship => {
-            const friend = friendship.requesterId === userId
-                ? friendship.receiver
-                : friendship.requester;
+      // Return the other user in each friendship
+      const friends = friendships.map((friendship) => {
+         const friend =
+            friendship.requesterId === userId
+               ? friendship.receiver
+               : friendship.requester;
 
-            return {
-                friendshipId: friendship.id,
-                id: friend.id,
-                name: friend.name,
-                friendsSince: friendship.updatedAt
-            };
-        });
+         return {
+            friendshipId: friendship.id,
+            id: friend.id,
+            name: friend.name,
+            friendsSince: friendship.updatedAt,
+         };
+      });
 
-        res.set("Cache-Control", "no-store");
+      res.set("Cache-Control", "no-store");
 
-        return res.status(200).json({
-            friends,
-            totalFriends: friends.length
-        });
+      return res.status(200).json({
+         friends,
+         totalFriends: friends.length,
+      });
+   } catch (error) {
+      console.error("Friends list error:", error);
 
-    } catch (error) {
-        console.error("Friends list error:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve friends"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve friends",
+      });
+   }
 });
 // Remove an accepted friendship
 app.delete("/api/friends/:friendshipId", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const friendshipId = Number(req.params.friendshipId);
-        const userId = req.session.userId;
+      const friendshipId = Number(req.params.friendshipId);
+      const userId = req.session.userId;
 
-        if (
-            !Number.isSafeInteger(friendshipId) ||
-            friendshipId <= 0 ||
-            friendshipId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid friendship ID"
-            });
-        }
+      if (
+         !Number.isSafeInteger(friendshipId) ||
+         friendshipId <= 0 ||
+         friendshipId > 2147483647
+      ) {
+         return res.status(400).json({
+            message: "Invalid friendship ID",
+         });
+      }
 
-        // Either participant can remove the friendship
-        const result = await prisma.friendship.deleteMany({
-            where: {
-                id: friendshipId,
-                status: "ACCEPTED",
-                OR: [
-                    { requesterId: userId },
-                    { receiverId: userId }
-                ]
-            }
-        });
+      // Either participant can remove the friendship
+      const result = await prisma.friendship.deleteMany({
+         where: {
+            id: friendshipId,
+            status: "ACCEPTED",
+            OR: [{ requesterId: userId }, { receiverId: userId }],
+         },
+      });
 
-        if (result.count === 0) {
-            return res.status(404).json({
-                message: "Friendship not found"
-            });
-        }
+      if (result.count === 0) {
+         return res.status(404).json({
+            message: "Friendship not found",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Friend removed successfully"
-        });
+      return res.status(200).json({
+         message: "Friend removed successfully",
+      });
+   } catch (error) {
+      console.error("Remove friend error:", error);
 
-    } catch (error) {
-        console.error("Remove friend error:", error);
-
-        return res.status(500).json({
-            message: "Unable to remove friend"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to remove friend",
+      });
+   }
 });
 // Cancel an outgoing pending friend request
 app.delete("/api/friends/requests/:requestId", async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const requestId = Number(req.params.requestId);
-        const userId = req.session.userId;
+      const requestId = Number(req.params.requestId);
+      const userId = req.session.userId;
 
-        if (
-            !Number.isSafeInteger(requestId) ||
-            requestId <= 0 ||
-            requestId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid request ID"
-            });
-        }
+      if (!Number.isSafeInteger(requestId) || requestId <= 0 || requestId > 2147483647) {
+         return res.status(400).json({
+            message: "Invalid request ID",
+         });
+      }
 
-        // Only the sender can cancel a pending request
-        const result = await prisma.friendship.deleteMany({
-            where: {
-                id: requestId,
-                requesterId: userId,
-                status: "PENDING"
-            }
-        });
+      // Only the sender can cancel a pending request
+      const result = await prisma.friendship.deleteMany({
+         where: {
+            id: requestId,
+            requesterId: userId,
+            status: "PENDING",
+         },
+      });
 
-        if (result.count === 0) {
-            return res.status(404).json({
-                message: "Pending outgoing request not found"
-            });
-        }
+      if (result.count === 0) {
+         return res.status(404).json({
+            message: "Pending outgoing request not found",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Friend request canceled successfully"
-        });
+      return res.status(200).json({
+         message: "Friend request canceled successfully",
+      });
+   } catch (error) {
+      console.error("Cancel friend request error:", error);
 
-    } catch (error) {
-        console.error("Cancel friend request error:", error);
-
-        return res.status(500).json({
-            message: "Unable to cancel friend request"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to cancel friend request",
+      });
+   }
 });
 
 app.get("/api/preferences", async (req, res) => {
-  try {
-    // Check whether the user is logged in
-    if (!req.session.userId) {
-      return res.status(401).json({
-        error: "Not authenticated"
-      });
-    }
-
-    // Find preferences belonging to the logged-in user
-    const preferences = await prisma.userPreference.findUnique({
-      where: {
-        userId: req.session.userId
+   try {
+      // Check whether the user is logged in
+      if (!req.session.userId) {
+         return res.status(401).json({
+            error: "Not authenticated",
+         });
       }
-    });
 
-    // Return the user's preferences
-    res.status(200).json({
-      preferences: preferences
-    });
+      // Find preferences belonging to the logged-in user
+      const preferences = await prisma.userPreference.findUnique({
+         where: {
+            userId: req.session.userId,
+         },
+      });
 
-  } catch (error) {
-    console.error("Error retrieving preferences:", error);
+      // Return the user's preferences
+      res.status(200).json({
+         preferences: preferences,
+      });
+   } catch (error) {
+      console.error("Error retrieving preferences:", error);
 
-    res.status(500).json({
-      error: "Failed to retrieve preferences"
-    });
-  }
+      res.status(500).json({
+         error: "Failed to retrieve preferences",
+      });
+   }
 });
-
 
 app.put("/api/preferences", async (req, res) => {
-  try {
-    // Make sure the user is logged in
-    if (!req.session.userId) {
-      return res.status(401).json({
-        error: "Not authenticated"
-      });
-    }
-
-    // Get the preferences sent by the frontend
-    const {
-      budget,
-      interests,
-      boroughs,
-      transportation,
-      availableHours,
-      maxTravelMinutes
-    } = req.body ?? {};
-
-    // Validate the submitted values
-    const validBoroughs = [
-      "Manhattan", "Brooklyn", "Queens",
-      "Bronx", "Staten Island"
-    ];
-
-    const validTransportation = [
-      "Walking", "Subway", "Bus", "Biking", "Driving"
-    ];
-
-    const validInteger = (value) =>
-      value === null ||
-      (Number.isSafeInteger(value) && value >= 0);
-
-    if (
-      !validInteger(budget) ||
-      !validInteger(availableHours) ||
-      !validInteger(maxTravelMinutes) ||
-      !Array.isArray(interests) ||
-      !interests.every(item =>
-        typeof item === "string" &&
-        item.trim().length > 0 &&
-        item.length <= 100
-      ) ||
-      interests.length > 20 ||
-      !Array.isArray(boroughs) ||
-      !boroughs.every(item => validBoroughs.includes(item)) ||
-      boroughs.length > 5 ||
-      !(transportation === null ||
-        validTransportation.includes(transportation))
-    ) {
-      return res.status(400).json({
-        error: "Invalid preferences"
-      });
-    }
-
-    // Create preferences if missing, otherwise update them
-    const preferences = await prisma.userPreference.upsert({
-      where: {
-        userId: req.session.userId
-      },
-      update: {
-        budget,
-        interests,
-        boroughs,
-        transportation,
-        availableHours,
-        maxTravelMinutes
-      },
-      create: {
-        userId: req.session.userId,
-        budget,
-        interests,
-        boroughs,
-        transportation,
-        availableHours,
-        maxTravelMinutes
+   try {
+      // Make sure the user is logged in
+      if (!req.session.userId) {
+         return res.status(401).json({
+            error: "Not authenticated",
+         });
       }
-    });
 
-    res.status(200).json({ preferences });
+      // Get the preferences sent by the frontend
+      const {
+         budget,
+         interests,
+         boroughs,
+         transportation,
+         availableHours,
+         maxTravelMinutes,
+      } = req.body ?? {};
 
-  } catch (error) {
-    console.error("Error saving preferences:", error);
+      // Validate the submitted values
+      const validBoroughs = ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"];
 
-    res.status(500).json({
-      error: "Failed to save preferences"
-    });
-  }
+      const validTransportation = ["Walking", "Subway", "Bus", "Biking", "Driving"];
+
+      const validInteger = (value) =>
+         value === null || (Number.isSafeInteger(value) && value >= 0);
+
+      if (
+         !validInteger(budget) ||
+         !validInteger(availableHours) ||
+         !validInteger(maxTravelMinutes) ||
+         !Array.isArray(interests) ||
+         !interests.every(
+            (item) =>
+               typeof item === "string" && item.trim().length > 0 && item.length <= 100,
+         ) ||
+         interests.length > 20 ||
+         !Array.isArray(boroughs) ||
+         !boroughs.every((item) => validBoroughs.includes(item)) ||
+         boroughs.length > 5 ||
+         !Array.isArray(transportation) ||
+         !transportation.every((item) => validTransportation.includes(item)) ||
+         transportation.length > validTransportation.length ||
+         new Set(transportation).size !== transportation.length
+      ) {
+         return res.status(400).json({
+            error: "Invalid preferences",
+         });
+      }
+
+      // Create preferences if missing, otherwise update them
+      const preferences = await prisma.userPreference.upsert({
+         where: {
+            userId: req.session.userId,
+         },
+         update: {
+            budget,
+            interests,
+            boroughs,
+            transportation,
+            availableHours,
+            maxTravelMinutes,
+         },
+         create: {
+            userId: req.session.userId,
+            budget,
+            interests,
+            boroughs,
+            transportation,
+            availableHours,
+            maxTravelMinutes,
+         },
+      });
+
+      res.status(200).json({ preferences });
+   } catch (error) {
+      console.error("Error saving preferences:", error);
+
+      res.status(500).json({
+         error: "Failed to save preferences",
+      });
+   }
 });
 
-
- // Create a new memory for the logged-in user
+// Create a new memory for the logged-in user
 app.post("/api/memories", async (req, res) => {
-    try {
-        // Check whether the user is authenticated
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Check whether the user is authenticated
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        // Get the memory information
-        const {
-            title,
-            description,
-            location,
-            latitude,
-            longitude,
-            visibility = "PRIVATE"
-        } = req.body || {};
+      // Get the memory information
+      const {
+         title,
+         description,
+         location,
+         latitude,
+         longitude,
+         visibility = "PRIVATE",
+      } = req.body || {};
 
-        if (!["PRIVATE", "FRIENDS"].includes(visibility)) {
-    return res.status(400).json({
-        message: "Visibility must be PRIVATE or FRIENDS"
-    });
-}
+      if (!["PRIVATE", "FRIENDS"].includes(visibility)) {
+         return res.status(400).json({
+            message: "Visibility must be PRIVATE or FRIENDS",
+         });
+      }
 
-        // Validate required text fields
-        if (
-            typeof title !== "string" ||
-            !title.trim() ||
-            title.trim().length > 100 ||
-            typeof location !== "string" ||
-            !location.trim() ||
-            location.trim().length > 200 ||
-            (description !== undefined &&
-                description !== null &&
-                (typeof description !== "string" ||
-                 description.length > 1000))
-        ) {
-            return res.status(400).json({
-                message: "Invalid memory information"
-            });
-        }
+      // Validate required text fields
+      if (
+         typeof title !== "string" ||
+         !title.trim() ||
+         title.trim().length > 100 ||
+         typeof location !== "string" ||
+         !location.trim() ||
+         location.trim().length > 200 ||
+         (description !== undefined &&
+            description !== null &&
+            (typeof description !== "string" || description.length > 1000))
+      ) {
+         return res.status(400).json({
+            message: "Invalid memory information",
+         });
+      }
 
-        // Validate optional coordinates
-        const validCoordinate = (value, min, max) =>
-            value === undefined ||
-            value === null ||
-            (typeof value === "number" &&
-             Number.isFinite(value) &&
-             value >= min &&
-             value <= max);
+      // Validate optional coordinates
+      const validCoordinate = (value, min, max) =>
+         value === undefined ||
+         value === null ||
+         (typeof value === "number" &&
+            Number.isFinite(value) &&
+            value >= min &&
+            value <= max);
 
-        if (
-            !validCoordinate(latitude, -90, 90) ||
-            !validCoordinate(longitude, -180, 180)
-        ) {
-            return res.status(400).json({
-                message: "Invalid coordinates"
-            });
-        }
+      if (!validCoordinate(latitude, -90, 90) || !validCoordinate(longitude, -180, 180)) {
+         return res.status(400).json({
+            message: "Invalid coordinates",
+         });
+      }
 
-        // Create the memory in Supabase PostgreSQL
-        const memory = await prisma.memory.create({
-            data: {
-                userId: req.session.userId,
-                title: title.trim(),
-                description: description?.trim() || null,
-                location: location.trim(),
-                latitude: latitude ?? null,
-                longitude: longitude ?? null,
-                visibility: visibility 
-            }
-        });
+      // Create the memory in Supabase PostgreSQL
+      const memory = await prisma.memory.create({
+         data: {
+            userId: req.session.userId,
+            title: title.trim(),
+            description: description?.trim() || null,
+            location: location.trim(),
+            latitude: latitude ?? null,
+            longitude: longitude ?? null,
+            visibility: visibility,
+         },
+      });
 
-        // Return the created memory
-        return res.status(201).json({
-            message: "Memory created successfully",
-            memory
-        });
+      // Return the created memory
+      return res.status(201).json({
+         message: "Memory created successfully",
+         memory,
+      });
+   } catch (error) {
+      console.error("Memory creation error:", error);
 
-    } catch (error) {
-        console.error("Memory creation error:", error);
-
-        return res.status(500).json({
-            message: "Unable to create memory"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to create memory",
+      });
+   }
 });
 
-
- // Get all memories belonging to the logged-in user
+// Get all memories belonging to the logged-in user
 app.get("/api/memories", async (req, res) => {
-    try {
-        // Check whether the user is logged in
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Check whether the user is logged in
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        // Retrieve only this user's memories
-        const memories = await prisma.memory.findMany({
-            where: {
-                userId: req.session.userId
+      // Retrieve only this user's memories
+      const memories = await prisma.memory.findMany({
+         where: {
+            userId: req.session.userId,
+         },
+         include: {
+            photos: {
+               select: {
+                  id: true,
+                  createdAt: true,
+               },
             },
-            include: {
-                photos: {
-                    select: {
-                        id: true,
-                        createdAt: true
-                    }
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+         },
+         orderBy: {
+            createdAt: "desc",
+         },
+      });
 
-        return res.status(200).json({
-            memories
-        });
+      return res.status(200).json({
+         memories,
+      });
+   } catch (error) {
+      console.error("Error retrieving memories:", error);
 
-    } catch (error) {
-        console.error("Error retrieving memories:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve memories"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve memories",
+      });
+   }
 });
 // Get memories shared by accepted friends
 app.get("/api/memories/friends", async (req, res) => {
-    try {
-        // Require authentication
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require authentication
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const userId = req.session.userId;
+      const userId = req.session.userId;
 
-        // Find shared memories belonging to accepted friends
-        const memories = await prisma.memory.findMany({
-            where: {
-                visibility: "FRIENDS",
-                userId: {
-                    not: userId
-                },
-                user: {
-                    is: {
-                        OR: [
-                            {
-                                sentFriendRequests: {
-                                    some: {
-                                        receiverId: userId,
-                                        status: "ACCEPTED"
-                                    }
-                                }
-                            },
-                            {
-                                receivedFriendRequests: {
-                                    some: {
-                                        requesterId: userId,
-                                        status: "ACCEPTED"
-                                    }
-                                }
-                            }
-                        ]
-                    }
-                }
+      // Find shared memories belonging to accepted friends
+      const memories = await prisma.memory.findMany({
+         where: {
+            visibility: "FRIENDS",
+            userId: {
+               not: userId,
             },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        name: true
-                    }
-                },
-                photos: {
-                    select: {
-                        id: true,
-                        createdAt: true
-                    }
-                }
+            user: {
+               is: {
+                  OR: [
+                     {
+                        sentFriendRequests: {
+                           some: {
+                              receiverId: userId,
+                              status: "ACCEPTED",
+                           },
+                        },
+                     },
+                     {
+                        receivedFriendRequests: {
+                           some: {
+                              requesterId: userId,
+                              status: "ACCEPTED",
+                           },
+                        },
+                     },
+                  ],
+               },
             },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+         },
+         include: {
+            user: {
+               select: {
+                  id: true,
+                  name: true,
+               },
+            },
+            photos: {
+               select: {
+                  id: true,
+                  createdAt: true,
+               },
+            },
+         },
+         orderBy: {
+            createdAt: "desc",
+         },
+      });
 
-        res.set("Cache-Control", "no-store");
+      res.set("Cache-Control", "no-store");
 
-        return res.status(200).json({
-            memories,
-            totalMemories: memories.length
-        });
+      return res.status(200).json({
+         memories,
+         totalMemories: memories.length,
+      });
+   } catch (error) {
+      console.error("Get friends memories error:", error);
 
-    } catch (error) {
-        console.error("Get friends memories error:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve friends' memories"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve friends' memories",
+      });
+   }
 });
 
 // Update the visibility of an existing memory
 app.patch("/api/memories/:memoryId/visibility", async (req, res) => {
-    try {
-        // Require authentication
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require authentication
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const userId = req.session.userId;
-        const memoryId = Number(req.params.memoryId);
-        const { visibility } = req.body || {};
+      const userId = req.session.userId;
+      const memoryId = Number(req.params.memoryId);
+      const { visibility } = req.body || {};
 
-        // Validate memory ID
-        if (
-            !Number.isSafeInteger(memoryId) ||
-            memoryId <= 0 ||
-            memoryId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid memory ID"
-            });
-        }
+      // Validate memory ID
+      if (!Number.isSafeInteger(memoryId) || memoryId <= 0 || memoryId > 2147483647) {
+         return res.status(400).json({
+            message: "Invalid memory ID",
+         });
+      }
 
-        // Validate visibility
-        if (!["PRIVATE", "FRIENDS"].includes(visibility)) {
-            return res.status(400).json({
-                message: "Visibility must be PRIVATE or FRIENDS"
-            });
-        }
+      // Validate visibility
+      if (!["PRIVATE", "FRIENDS"].includes(visibility)) {
+         return res.status(400).json({
+            message: "Visibility must be PRIVATE or FRIENDS",
+         });
+      }
 
-        // Only the memory owner can update visibility
-        const result = await prisma.memory.updateMany({
-            where: {
-                id: memoryId,
-                userId
-            },
-            data: {
-                visibility
-            }
-        });
+      // Only the memory owner can update visibility
+      const result = await prisma.memory.updateMany({
+         where: {
+            id: memoryId,
+            userId,
+         },
+         data: {
+            visibility,
+         },
+      });
 
-        if (result.count === 0) {
-            return res.status(404).json({
-                message: "Memory not found"
-            });
-        }
+      if (result.count === 0) {
+         return res.status(404).json({
+            message: "Memory not found",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Memory visibility updated successfully",
-            memoryId,
-            visibility
-        });
+      return res.status(200).json({
+         message: "Memory visibility updated successfully",
+         memoryId,
+         visibility,
+      });
+   } catch (error) {
+      console.error("Update memory visibility error:", error);
 
-    } catch (error) {
-        console.error("Update memory visibility error:", error);
-
-        return res.status(500).json({
-            message: "Unable to update memory visibility"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to update memory visibility",
+      });
+   }
 });
 
-
 app.post("/api/memories/:memoryId/photos", (req, res) => {
-    // Authenticate before processing any uploaded files
-    if (!req.session.userId) {
-        return res.status(401).json({
-            message: "Not authenticated"
-        });
-    }
+   // Authenticate before processing any uploaded files
+   if (!req.session.userId) {
+      return res.status(401).json({
+         message: "Not authenticated",
+      });
+   }
 
-    upload.array("photos", 6)(req, res, async (uploadError) => {
-        
-if (uploadError) {
-    // File exceeds the 10 MB upload limit
-    if (uploadError.code === "LIMIT_FILE_SIZE") {
-        return res.status(413).json({
-            message: "Photo must be 10 MB or smaller"
-        });
-    }
-
-    // More than 6 photos or an unexpected file field
-    if (
-        uploadError.code === "LIMIT_FILE_COUNT" ||
-        uploadError.code === "LIMIT_UNEXPECTED_FILE"
-    ) {
-        return res.status(400).json({
-            message: "Maximum 6 photos per upload"
-        });
-    }
-
-    // Unsupported file types or other upload errors
-    return res.status(400).json({
-        message: uploadError.message || "Invalid photo upload"
-    });
-}
-
-
-        const memoryId = Number(req.params.memoryId);
-        const userId = req.session.userId;
-        const files = req.files || [];
-
-        if (!Number.isSafeInteger(memoryId) || memoryId <= 0) {
-            return res.status(400).json({
-                message: "Invalid memory ID"
+   upload.array("photos", 6)(req, res, async (uploadError) => {
+      if (uploadError) {
+         // File exceeds the 10 MB upload limit
+         if (uploadError.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({
+               message: "Photo must be 10 MB or smaller",
             });
-        }
+         }
 
-        if (files.length === 0) {
+         // More than 6 photos or an unexpected file field
+         if (
+            uploadError.code === "LIMIT_FILE_COUNT" ||
+            uploadError.code === "LIMIT_UNEXPECTED_FILE"
+         ) {
             return res.status(400).json({
-                message: "At least one photo is required"
+               message: "Maximum 6 photos per upload",
             });
-        }
+         }
 
-        // Track files uploaded during this request for cleanup
-        const uploadedPaths = [];
+         // Unsupported file types or other upload errors
+         return res.status(400).json({
+            message: uploadError.message || "Invalid photo upload",
+         });
+      }
 
-        try {
-            // Process images before accessing Storage
-            const processedPhotos = await Promise.all(
-                files.map(processMemoryPhoto)
-            );
+      const memoryId = Number(req.params.memoryId);
+      const userId = req.session.userId;
+      const files = req.files || [];
 
-            // Serialize uploads for this user using a database lock
-            const photos = await prisma.$transaction(async (tx) => {
-                await tx.$queryRaw`
+      if (!Number.isSafeInteger(memoryId) || memoryId <= 0) {
+         return res.status(400).json({
+            message: "Invalid memory ID",
+         });
+      }
+
+      if (files.length === 0) {
+         return res.status(400).json({
+            message: "At least one photo is required",
+         });
+      }
+
+      // Track files uploaded during this request for cleanup
+      const uploadedPaths = [];
+
+      try {
+         // Process images before accessing Storage
+         const processedPhotos = await Promise.all(files.map(processMemoryPhoto));
+
+         // Serialize uploads for this user using a database lock
+         const photos = await prisma.$transaction(
+            async (tx) => {
+               await tx.$queryRaw`
                     SELECT id FROM "User"
                     WHERE id = ${userId}
                     FOR UPDATE
                 `;
 
-                // Verify ownership
-                const memory = await tx.memory.findFirst({
-                    where: {
-                        id: memoryId,
-                        userId
-                    }
-                });
+               // Verify ownership
+               const memory = await tx.memory.findFirst({
+                  where: {
+                     id: memoryId,
+                     userId,
+                  },
+               });
 
-                if (!memory) {
-                    const error = new Error("Memory not found");
-                    error.status = 404;
-                    throw error;
-                }
+               if (!memory) {
+                  const error = new Error("Memory not found");
+                  error.status = 404;
+                  throw error;
+               }
 
-                const [memoryCount, userCount] = await Promise.all([
-                    tx.memoryPhoto.count({
-                        where: { memoryId }
-                    }),
-                    tx.memoryPhoto.count({
-                        where: {
-                            memory: { userId }
-                        }
-                    })
-                ]);
+               const [memoryCount, userCount] = await Promise.all([
+                  tx.memoryPhoto.count({
+                     where: { memoryId },
+                  }),
+                  tx.memoryPhoto.count({
+                     where: {
+                        memory: { userId },
+                     },
+                  }),
+               ]);
 
-                if (
-                    memoryCount + files.length > 6 ||
-                    userCount + files.length > 30
-                ) {
-                    const error = new Error(
-                        "Photo limit exceeded (6 per memory, 30 per user)"
-                    );
-                    error.status = 409;
-                    throw error;
-                }
+               if (memoryCount + files.length > 6 || userCount + files.length > 30) {
+                  const error = new Error(
+                     "Photo limit exceeded (6 per memory, 30 per user)",
+                  );
+                  error.status = 409;
+                  throw error;
+               }
 
-                const savedPhotos = [];
+               const savedPhotos = [];
 
-                for (const buffer of processedPhotos) {
-                    const storagePath = await uploadMemoryPhoto(
-                        userId,
+               for (const buffer of processedPhotos) {
+                  const storagePath = await uploadMemoryPhoto(userId, memoryId, buffer);
+
+                  uploadedPaths.push(storagePath);
+
+                  const photo = await tx.memoryPhoto.create({
+                     data: {
                         memoryId,
-                        buffer
-                    );
+                        storagePath,
+                     },
+                     select: {
+                        id: true,
+                        createdAt: true,
+                     },
+                  });
 
-                    uploadedPaths.push(storagePath);
+                  savedPhotos.push(photo);
+               }
 
-                    const photo = await tx.memoryPhoto.create({
-                        data: {
-                            memoryId,
-                            storagePath
-                        },
-                        select: {
-                            id: true,
-                            createdAt: true
-                        }
-                    });
+               return savedPhotos;
+            },
+            {
+               maxWait: 10000,
+               timeout: 60000,
+            },
+         );
 
-                    savedPhotos.push(photo);
-                }
-
-                return savedPhotos;
-            }, {
-                maxWait: 10000,
-                timeout: 60000
-            });
-
-            return res.status(201).json({
-                message: "Photos uploaded successfully",
-                photos
-            });
-
-        } catch (error) {
-            // Remove uploaded files if the transaction failed
-            for (const path of uploadedPaths) {
-                try {
-                    await deleteMemoryPhoto(path);
-                } catch (cleanupError) {
-                    console.error(
-                        "Photo cleanup failed:",
-                        cleanupError
-                    );
-                }
+         return res.status(201).json({
+            message: "Photos uploaded successfully",
+            photos,
+         });
+      } catch (error) {
+         // Remove uploaded files if the transaction failed
+         for (const path of uploadedPaths) {
+            try {
+               await deleteMemoryPhoto(path);
+            } catch (cleanupError) {
+               console.error("Photo cleanup failed:", cleanupError);
             }
+         }
 
-            console.error("Memory photo upload error:", error);
+         console.error("Memory photo upload error:", error);
 
-            return res.status(error.status || 500).json({
-                message: error.status
-                    ? error.message
-                    : "Unable to upload photos"
-            });
-        }
-    });
+         return res.status(error.status || 500).json({
+            message: error.status ? error.message : "Unable to upload photos",
+         });
+      }
+   });
 });
-
-
 
 // Generate a temporary URL for an authorized memory photo
 app.get("/api/memories/:memoryId/photos/:photoId/url", async (req, res) => {
-    try {
-        // Check whether the user is logged in
-        if (!req.session.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Check whether the user is logged in
+      if (!req.session.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const userId = req.session.userId;
-        const memoryId = Number(req.params.memoryId);
-        const photoId = Number(req.params.photoId);
+      const userId = req.session.userId;
+      const memoryId = Number(req.params.memoryId);
+      const photoId = Number(req.params.photoId);
 
-        // Validate both IDs
-        if (
-            !Number.isSafeInteger(memoryId) ||
-            memoryId <= 0 ||
-            memoryId > 2147483647 ||
-            !Number.isSafeInteger(photoId) ||
-            photoId <= 0 ||
-            photoId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: "Invalid memory or photo ID"
-            });
-        }
+      // Validate both IDs
+      if (
+         !Number.isSafeInteger(memoryId) ||
+         memoryId <= 0 ||
+         memoryId > 2147483647 ||
+         !Number.isSafeInteger(photoId) ||
+         photoId <= 0 ||
+         photoId > 2147483647
+      ) {
+         return res.status(400).json({
+            message: "Invalid memory or photo ID",
+         });
+      }
 
-        // Find photo only if the user has permission to access it
-        const photo = await prisma.memoryPhoto.findFirst({
-            where: {
-                id: photoId,
-                memoryId,
-                memory: {
-                    is: {
-                        OR: [
-                            // Owner can access their own photos
-                            {
-                                userId
-                            },
+      // Find photo only if the user has permission to access it
+      const photo = await prisma.memoryPhoto.findFirst({
+         where: {
+            id: photoId,
+            memoryId,
+            memory: {
+               is: {
+                  OR: [
+                     // Owner can access their own photos
+                     {
+                        userId,
+                     },
 
-                            // Accepted friends can access FRIENDS photos
-                            {
-                                visibility: "FRIENDS",
-                                user: {
-                                    is: {
-                                        OR: [
-                                            {
-                                                sentFriendRequests: {
-                                                    some: {
-                                                        receiverId: userId,
-                                                        status: "ACCEPTED"
-                                                    }
-                                                }
-                                            },
-                                            {
-                                                receivedFriendRequests: {
-                                                    some: {
-                                                        requesterId: userId,
-                                                        status: "ACCEPTED"
-                                                    }
-                                                }
-                                            }
-                                        ]
-                                    }
-                                }
-                            }
-                        ]
-                    }
-                }
+                     // Accepted friends can access FRIENDS photos
+                     {
+                        visibility: "FRIENDS",
+                        user: {
+                           is: {
+                              OR: [
+                                 {
+                                    sentFriendRequests: {
+                                       some: {
+                                          receiverId: userId,
+                                          status: "ACCEPTED",
+                                       },
+                                    },
+                                 },
+                                 {
+                                    receivedFriendRequests: {
+                                       some: {
+                                          requesterId: userId,
+                                          status: "ACCEPTED",
+                                       },
+                                    },
+                                 },
+                              ],
+                           },
+                        },
+                     },
+                  ],
+               },
             },
-            select: {
-                id: true,
-                storagePath: true
-            }
-        });
+         },
+         select: {
+            id: true,
+            storagePath: true,
+         },
+      });
 
-        // Photo does not exist or user lacks permission
-        if (!photo) {
-            return res.status(404).json({
-                message: "Photo not found"
-            });
-        }
+      // Photo does not exist or user lacks permission
+      if (!photo) {
+         return res.status(404).json({
+            message: "Photo not found",
+         });
+      }
 
-        // Generate a signed URL valid for 5 minutes
-        const { data, error } = await supabase.storage
-            .from(storageBucket)
-            .createSignedUrl(photo.storagePath, 300);
+      // Generate a signed URL valid for 5 minutes
+      const { data, error } = await supabase.storage
+         .from(storageBucket)
+         .createSignedUrl(photo.storagePath, 300);
 
-        if (error || !data?.signedUrl) {
-            console.error("Signed URL error:", error);
+      if (error || !data?.signedUrl) {
+         console.error("Signed URL error:", error);
 
-            return res.status(500).json({
-                message: "Unable to generate photo URL"
-            });
-        }
+         return res.status(500).json({
+            message: "Unable to generate photo URL",
+         });
+      }
 
-        // Prevent caching the signed URL response
-        res.set("Cache-Control", "no-store");
+      // Prevent caching the signed URL response
+      res.set("Cache-Control", "no-store");
 
-        return res.status(200).json({
-            photoId,
-            url: data.signedUrl,
-            expiresIn: 300
-        });
+      return res.status(200).json({
+         photoId,
+         url: data.signedUrl,
+         expiresIn: 300,
+      });
+   } catch (error) {
+      console.error("Photo URL error:", error);
 
-    } catch (error) {
-        console.error("Photo URL error:", error);
-
-        return res.status(500).json({
-            message: "Unable to retrieve photo URL"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to retrieve photo URL",
+      });
+   }
 });
-
 
 app.delete("/api/memories/:memoryId/photos/:photoId", async (req, res) => {
-    try {
-        // Require an authenticated user
-        if (!req.session?.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      // Require an authenticated user
+      if (!req.session?.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const userId = req.session.userId;
-        const memoryId = Number(req.params.memoryId);
-        const photoId = Number(req.params.photoId);
+      const userId = req.session.userId;
+      const memoryId = Number(req.params.memoryId);
+      const photoId = Number(req.params.photoId);
 
-        // Validate the requested IDs
-        if (
-            !Number.isSafeInteger(memoryId) ||
-            memoryId <= 0 ||
-            !Number.isSafeInteger(photoId) ||
-            photoId <= 0
-        ) {
-            return res.status(400).json({
-                message: "Invalid memory or photo ID"
-            });
-        }
+      // Validate the requested IDs
+      if (
+         !Number.isSafeInteger(memoryId) ||
+         memoryId <= 0 ||
+         !Number.isSafeInteger(photoId) ||
+         photoId <= 0
+      ) {
+         return res.status(400).json({
+            message: "Invalid memory or photo ID",
+         });
+      }
 
-        // Only find photos owned by the logged-in user
-        const photo = await prisma.memoryPhoto.findFirst({
-            where: {
-                id: photoId,
-                memoryId,
-                memory: {
-                    userId
-                }
+      // Only find photos owned by the logged-in user
+      const photo = await prisma.memoryPhoto.findFirst({
+         where: {
+            id: photoId,
+            memoryId,
+            memory: {
+               userId,
             },
-            select: {
-                id: true,
-                storagePath: true
-            }
-        });
+         },
+         select: {
+            id: true,
+            storagePath: true,
+         },
+      });
 
-        if (!photo) {
-            return res.status(404).json({
-                message: "Photo not found"
-            });
-        }
+      if (!photo) {
+         return res.status(404).json({
+            message: "Photo not found",
+         });
+      }
 
-        // Remove the photo from private Supabase Storage
-        await deleteMemoryPhoto(photo.storagePath);
+      // Remove the photo from private Supabase Storage
+      await deleteMemoryPhoto(photo.storagePath);
 
-        // Remove its database record, scoped to the same photo
-        const result = await prisma.memoryPhoto.deleteMany({
-            where: {
-                id: photoId,
-                memoryId,
-                memory: {
-                    userId
-                }
-            }
-        });
+      // Remove its database record, scoped to the same photo
+      const result = await prisma.memoryPhoto.deleteMany({
+         where: {
+            id: photoId,
+            memoryId,
+            memory: {
+               userId,
+            },
+         },
+      });
 
-        if (result.count === 0) {
-            console.error("Photo file removed but database record was not deleted", {
-                photoId,
-                memoryId
-            });
+      if (result.count === 0) {
+         console.error("Photo file removed but database record was not deleted", {
+            photoId,
+            memoryId,
+         });
 
-            return res.status(500).json({
-                message: "Photo file removed, but database cleanup failed"
-            });
-        }
+         return res.status(500).json({
+            message: "Photo file removed, but database cleanup failed",
+         });
+      }
 
-        return res.status(200).json({
-            message: "Photo deleted successfully",
-            photoId
-        });
+      return res.status(200).json({
+         message: "Photo deleted successfully",
+         photoId,
+      });
+   } catch (error) {
+      console.error("Delete photo error:", error);
 
-    } catch (error) {
-        console.error("Delete photo error:", error);
-
-        return res.status(500).json({
-            message: "Unable to delete photo"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to delete photo",
+      });
+   }
 });
-
 
 app.delete("/api/memories/:memoryId", async (req, res) => {
-    try {
-        if (!req.session?.userId) {
-            return res.status(401).json({
-                message: "Not authenticated"
-            });
-        }
+   try {
+      if (!req.session?.userId) {
+         return res.status(401).json({
+            message: "Not authenticated",
+         });
+      }
 
-        const memoryId = Number(req.params.memoryId);
-        const userId = req.session.userId;
+      const memoryId = Number(req.params.memoryId);
+      const userId = req.session.userId;
 
-        if (!Number.isSafeInteger(memoryId) || memoryId <= 0) {
-            return res.status(400).json({
-                message: "Invalid memory ID"
-            });
-        }
+      if (!Number.isSafeInteger(memoryId) || memoryId <= 0) {
+         return res.status(400).json({
+            message: "Invalid memory ID",
+         });
+      }
 
-        // Verify ownership and retrieve associated photos
-        const memory = await prisma.memory.findFirst({
-            where: {
-                id: memoryId,
-                userId
+      // Verify ownership and retrieve associated photos
+      const memory = await prisma.memory.findFirst({
+         where: {
+            id: memoryId,
+            userId,
+         },
+         include: {
+            photos: {
+               select: {
+                  id: true,
+                  storagePath: true,
+               },
             },
-            include: {
-                photos: {
-                    select: {
-                        id: true,
-                        storagePath: true
-                    }
-                }
-            }
-        });
+         },
+      });
 
-        if (!memory) {
-            return res.status(404).json({
-                message: "Memory not found"
-            });
-        }
+      if (!memory) {
+         return res.status(404).json({
+            message: "Memory not found",
+         });
+      }
 
-        // Delete all associated photos from private Storage
-        for (const photo of memory.photos) {
-            await deleteMemoryPhoto(photo.storagePath);
-        }
+      // Delete all associated photos from private Storage
+      for (const photo of memory.photos) {
+         await deleteMemoryPhoto(photo.storagePath);
+      }
 
-        // Delete photo records and memory in one database transaction
-        await prisma.$transaction(async (tx) => {
-            await tx.memoryPhoto.deleteMany({
-                where: {
-                    memoryId,
-                    memory: {
-                        userId
-                    }
-                }
-            });
+      // Delete photo records and memory in one database transaction
+      await prisma.$transaction(async (tx) => {
+         await tx.memoryPhoto.deleteMany({
+            where: {
+               memoryId,
+               memory: {
+                  userId,
+               },
+            },
+         });
 
-            const deleted = await tx.memory.deleteMany({
-                where: {
-                    id: memoryId,
-                    userId
-                }
-            });
+         const deleted = await tx.memory.deleteMany({
+            where: {
+               id: memoryId,
+               userId,
+            },
+         });
 
-            if (deleted.count !== 1) {
-                throw new Error("Memory was not deleted");
-            }
-        });
+         if (deleted.count !== 1) {
+            throw new Error("Memory was not deleted");
+         }
+      });
 
-        return res.status(200).json({
-            message: "Memory deleted successfully",
-            memoryId,
-            photosDeleted: memory.photos.length
-        });
+      return res.status(200).json({
+         message: "Memory deleted successfully",
+         memoryId,
+         photosDeleted: memory.photos.length,
+      });
+   } catch (error) {
+      console.error("Delete memory error:", error);
 
-    } catch (error) {
-        console.error("Delete memory error:", error);
-
-        return res.status(500).json({
-            message: "Unable to delete memory"
-        });
-    }
+      return res.status(500).json({
+         message: "Unable to delete memory",
+      });
+   }
 });
-
-
 
 app.listen(PORT, () => {
    console.log(`Server running on http://localhost:${PORT}`);

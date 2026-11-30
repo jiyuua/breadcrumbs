@@ -26,7 +26,7 @@ model UserPreference {
   budget           Int?
   interests        String[] @default([])
   boroughs         String[] @default([])
-  transportation   String?
+  transportation   String[] @default([])
   availableHours   Int?
   maxTravelMinutes Int?
 
