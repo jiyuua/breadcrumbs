@@ -145,6 +145,11 @@ model ItineraryStop {
   id          Int      @id @default(autoincrement())
   itineraryId Int
   placeId     String
+  placeName   String?
+  address     String?
+  latitude    Float?
+  longitude   Float?
+  category    String?
   position    Int      @default(0)
   note        String?
   addedAt     DateTime @default(now())
