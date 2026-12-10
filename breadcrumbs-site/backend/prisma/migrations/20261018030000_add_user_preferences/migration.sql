@@ -6,7 +6,7 @@ CREATE TABLE "UserPreference" (
     "budget" INTEGER,
     "interests" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "boroughs" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    "transportation" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "transportation" TEXT,
     "availableHours" INTEGER,
     "maxTravelMinutes" INTEGER,
 
