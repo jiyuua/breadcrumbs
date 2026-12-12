@@ -17,6 +17,7 @@ const hasSelectedPreferences = (preferences) =>
          (Array.isArray(preferences.boroughs) && preferences.boroughs.length > 0) ||
          (Array.isArray(preferences.transportation) &&
             preferences.transportation.length > 0) ||
+         (Number.isSafeInteger(preferences.budget) && preferences.budget >= 0) ||
          preferences.availableHours != null ||
          preferences.maxTravelMinutes != null),
    );
@@ -24,6 +25,7 @@ const hasSelectedPreferences = (preferences) =>
 const Login = () => {
    const navigate = useNavigate();
    const { auth, loading, setAuth } = useContext(AuthContext);
+   const userId = auth?.user?.id;
    const userRef = useRef();
    const errRef = useRef();
 
@@ -38,6 +40,40 @@ const Login = () => {
    useEffect(() => {
       userRef.current.focus();
    }, []);
+
+   useEffect(() => {
+      if (loading || !userId) return undefined;
+
+      let isMounted = true;
+
+      axios
+         .get("/preferences", { withCredentials: true })
+         .then(({ data }) => {
+            if (!isMounted) return;
+
+            if (hasSelectedPreferences(data?.preferences)) {
+               navigate("/profile", { replace: true });
+            } else {
+               setShowPreferencesModal(true);
+            }
+         })
+         .catch((error) => {
+            if (!isMounted) return;
+
+            setErrorMsg(
+               error?.response?.data?.error ??
+                  "We couldn't check your preferences. Refresh and try again.",
+            );
+            errRef.current?.focus();
+         })
+         .finally(() => {
+            if (isMounted) setIsLoggingIn(false);
+         });
+
+      return () => {
+         isMounted = false;
+      };
+   }, [userId, loading, navigate]);
 
    const handleSubmit = async (e) => {
       e.preventDefault();
@@ -70,25 +106,6 @@ const Login = () => {
       setAuth({ user });
       setEmail("");
       setPassword("");
-
-      try {
-         const { data } = await axios.get("/preferences", {
-            withCredentials: true,
-         });
-         if (hasSelectedPreferences(data?.preferences)) {
-            navigate("/profile", { replace: true });
-         } else {
-            setShowPreferencesModal(true);
-         }
-      } catch (error) {
-         setErrorMsg(
-            error?.response?.data?.error ??
-               "Login succeeded, but we couldn't check your preferences. Refresh and try again.",
-         );
-         errRef.current.focus();
-      } finally {
-         setIsLoggingIn(false);
-      }
    };
 
    const continueToProfile = () => {
