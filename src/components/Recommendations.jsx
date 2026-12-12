@@ -1,0 +1,223 @@
+import { useState } from "react";
+import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import axios from "../api/axios";
+import "./Recommendations.css";
+import { useEffect } from "react";
+
+function hasValidCoordinates(item) {
+   return (
+      Number.isFinite(item.latitude) &&
+      item.latitude >= -90 &&
+      item.latitude <= 90 &&
+      Number.isFinite(item.longitude) &&
+      item.longitude >= -180 &&
+      item.longitude <= 180
+   );
+}
+
+export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
+   const [recommendations, setRecommendations] = useState([]);
+   const [loading, setLoading] = useState(true);
+   const [message, setMessage] = useState("");
+
+   useEffect(() => {
+      let isMounted = true;
+
+      async function loadRecommendations() {
+         try {
+            const [restaurantResponse, attractionResponse] = await Promise.all([
+               axios.get("/recommendations", {
+                  params: { category: "restaurant" },
+                  withCredentials: true,
+               }),
+               axios.get("/recommendations", {
+                  params: { category: "attraction" },
+                  withCredentials: true,
+               }),
+            ]);
+            if (!isMounted) return;
+
+            setRecommendations([
+               ...restaurantResponse.data.recommendations,
+               ...attractionResponse.data.recommendations,
+            ]);
+         } catch (error) {
+            if (!isMounted) return;
+
+            setMessage(
+               error?.response?.data?.error ?? "Recommendations couldn't be loaded",
+            );
+         } finally {
+            if (isMounted) setLoading(false);
+         }
+      }
+      loadRecommendations();
+      return () => {
+         isMounted = false;
+      };
+   }, []);
+
+   function addStop(item) {
+      if (!hasValidCoordinates(item)) {
+         setMessage(`${item.name} can't be added because its location is missing.`);
+         return;
+      }
+
+      setMessage("");
+      onAddStop(item);
+   }
+
+   function removeStop(id) {
+      onRemoveStop(id);
+   }
+   return (
+      <div className="br-page br-embedded">
+         <main className="br-main">
+            <section className="br-intro" aria-labelledby="br-title">
+               <div>
+                  <h1 id="br-title">Find your next favorite place</h1>
+                  <p className="br-intro-copy">
+                     Gather places and events for your next New York adventure.
+                  </p>
+               </div>
+            </section>
+
+            {message && (
+               <p className="br-message" role="status">
+                  {message}
+               </p>
+            )}
+
+            <div className="br-layout">
+               <section className="br-results" aria-label="Places and events">
+                  <div className="br-section-heading">
+                     <div>
+                        <p className="br-eyebrow">CURATED FOR YOU</p>
+                        <h2>Recommendations</h2>
+                     </div>
+                     <span className="br-count">{recommendations.length} ideas</span>
+                  </div>
+
+                  {loading && (
+                     <p className="br-message" role="status">
+                        Loading recommendations...
+                     </p>
+                  )}
+
+                  {!loading && recommendations.length === 0 && !message && (
+                     <p className="br-message" role="status">
+                        No recommendations found
+                     </p>
+                  )}
+
+                  <div className="br-cards">
+                     {recommendations.map((item) => {
+                        const alreadyAdded = stops.some((stop) => stop.id === item.id);
+
+                        return (
+                           <article className="br-card" key={item.id}>
+                              <div className="br-card-heading">
+                                 <span className="br-category">{item.category}</span>
+                                 {alreadyAdded && (
+                                    <span className="br-added-label">In itinerary</span>
+                                 )}
+                              </div>
+                              <h3>{item.name}</h3>
+                              <p className="br-address">
+                                 <span aria-hidden="true">⌖</span> {item.address}
+                              </p>
+                              {item.startsAt && (
+                                 <p className="br-event-time">
+                                    {new Date(item.startsAt).toLocaleString()}
+                                 </p>
+                              )}
+                              <button
+                                 className={
+                                    alreadyAdded
+                                       ? "br-add-button br-add-button-added"
+                                       : "br-add-button"
+                                 }
+                                 type="button"
+                                 onClick={() => addStop(item)}
+                                 disabled={alreadyAdded}>
+                                 {alreadyAdded
+                                    ? "Added to itinerary"
+                                    : "Add to itinerary"}
+                              </button>
+                           </article>
+                        );
+                     })}
+                  </div>
+               </section>
+
+               <aside className="br-planning" aria-label="Itinerary planner">
+                  <section className="br-panel" aria-labelledby="br-itinerary-title">
+                     <div className="br-panel-heading">
+                        <div>
+                           <h2 id="br-itinerary-title">My itinerary</h2>
+                        </div>
+                        <span className="br-stop-count">{stops.length}</span>
+                     </div>
+
+                     {stops.length ? (
+                        <ol className="br-stop-list">
+                           {stops.map((stop, index) => (
+                              <li className="br-stop" key={stop.id}>
+                                 <span className="br-stop-number">{index + 1}</span>
+                                 <div className="br-stop-copy">
+                                    <strong>{stop.name}</strong>
+                                    <small>{stop.address}</small>
+                                 </div>
+                                 <button
+                                    className="br-remove-button"
+                                    type="button"
+                                    onClick={() => removeStop(stop.id)}
+                                    aria-label={`Remove ${stop.name} from itinerary`}>
+                                    ×
+                                 </button>
+                              </li>
+                           ))}
+                        </ol>
+                     ) : (
+                        <p className="br-empty">
+                           Your itinerary is empty. Add a recommendation to start
+                           planning.
+                        </p>
+                     )}
+                  </section>
+
+                  <section
+                     className="br-panel br-map-panel"
+                     aria-labelledby="br-map-title">
+                     <div className="br-panel-heading">
+                        <div>
+                           <h2 id="br-map-title">Itinerary map</h2>
+                        </div>
+                     </div>
+                     <div className="br-map">
+                        <MapContainer
+                           center={[40.7484, -73.9857]}
+                           zoom={12}
+                           scrollWheelZoom={false}
+                           className="br-map-canvas">
+                           <TileLayer
+                              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                           />
+                           {stops.map((stop) => (
+                              <Marker
+                                 key={stop.id}
+                                 position={[stop.latitude, stop.longitude]}>
+                                 <Popup>{stop.name}</Popup>
+                              </Marker>
+                           ))}
+                        </MapContainer>
+                     </div>
+                  </section>
+               </aside>
+            </div>
+         </main>
+      </div>
+   );
+}

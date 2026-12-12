@@ -17,6 +17,7 @@ const {
 } = require("./memoryPhotoStorage");
 
 const { supabase, storageBucket } = require("./supabaseStorage");
+const { addTransitionType } = require("react");
 
 // PostgreSQL connection pool for storing sessions
 const sessionPool = new Pool({
@@ -1636,6 +1637,745 @@ app.delete("/api/memories/:memoryId", async (req, res) => {
    }
 });
 
+const parsePositiveInt = (value) => {
+   const parsed = Number(value);
+   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+// checking access for users accessing
+async function getItineraryAccess(itineraryId, userId) {
+   return prisma.itinerary.findUnique({
+      where: { id: itineraryId },
+      select: {
+         ownerId: true,
+         members: {
+            where: { userId, status: "ACCEPTED" },
+            select: { role: true },
+         },
+      },
+   });
+}
+
+function canEditItinerary(access, userId) {
+   return (
+      access.ownerId === userId ||
+      access.members.some((member) => member.role === "EDITOR")
+   );
+}
+
+// create an itinerary
+app.post("/api/itineraries", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+   }
+
+   const { title, date } = req.body ?? {};
+
+   if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      title.trim().length > 100 ||
+      typeof data !== "string"
+   ) {
+      return res.status(400).json({ error: "Invalid itinerary" });
+   }
+
+   const parsedDate = new Date(date);
+   if (!Number.isFinite(parsedDate.getTime())) {
+      return res.status(400).json({ error: "Invalid itinerart date" });
+   }
+
+   try {
+      const itinerary = await prisma.itinerary.create({
+         data: {
+            ownerId: req.session.userId,
+            title: title.trim(),
+            date: parsedDate,
+         },
+      });
+      return res.status(201).json({ itinerary });
+   } catch (error) {
+      console.error("Creating itinerary failed: ", error);
+      return res.status(500).json({
+         error: "Unable to create itinerary",
+      });
+   }
+});
+
+// list owned/shared itineraries
+app.get("/api/itineraries", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+   }
+
+   try {
+      const itineraries = await prisma.itinerary.findMany({
+         where: {
+            OR: [
+               { ownerId: req.session.userId },
+               {
+                  members: {
+                     some: {
+                        userId: req.session.userId,
+                        status: "ACCEPTED",
+                     },
+                  },
+               },
+            ],
+         },
+         select: {
+            id: true,
+            title: true,
+            date: true,
+            createdAt: true,
+            updatedAt: true,
+            owner: {
+               select: {
+                  id: true,
+                  name: true,
+               },
+            },
+            members: {
+               where: {
+                  status: "ACCEPTED",
+               },
+               select: {
+                  role: true,
+                  status: true,
+                  invitedAt: true,
+                  user: {
+                     select: {
+                        id: true,
+                        name: true,
+                     },
+                  },
+               },
+            },
+            stops: {
+               orderBy: [{ position: "asc" }, { id: "asc" }],
+               select: {
+                  id: true,
+                  placeId: true,
+                  placeName: true,
+                  address: true,
+                  latitude: true,
+                  longitude: true,
+                  category: true,
+                  position: true,
+                  note: true,
+                  addedAt: true,
+               },
+            },
+         },
+         orderBy: [{ date: "asc" }, { id: "asc" }],
+      });
+      return res.json({ itineraries });
+   } catch (error) {
+      console.error("Retrieving itineraries failed:", error);
+      return res.status(500).json({
+         error: "Unable to retrieve itineraries",
+      });
+   }
+});
+
+// get one itinerary
+app.get("/api/itineraries/:id", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   if (!itineraryId) {
+      return res.status(400).json({ error: "Invalid itinerary ID" });
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+      if (!access) {
+         return res.status(404).json({ error: "Itinerary not found" });
+      }
+
+      const canView = access.ownerId === req.session.userId || access.members.length > 0;
+      if (!canView) {
+         return res.status(403).json({ error: "You cannot view this itinerary" });
+      }
+
+      const itinerary = await prisma.itinerary.findUnique({
+         where: { id: itineraryId },
+         select: {
+            id: true,
+            title: true,
+            date: true,
+            createdAt: true,
+            updatedAt: true,
+            owner: {
+               select: {
+                  id: true,
+                  name: true,
+               },
+            },
+            members: {
+               select: {
+                  status: true,
+                  role: true,
+                  invitedAt: true,
+                  user: {
+                     select: {
+                        id: true,
+                        name: true,
+                     },
+                  },
+               },
+            },
+            stops: {
+               orderBy: [{ position: "asc" }, { id: "asc" }],
+               select: {
+                  id: true,
+                  placeId: true,
+                  placeName: true,
+                  address: true,
+                  latitude: true,
+                  longitude: true,
+                  category: true,
+                  position: true,
+                  note: true,
+                  addedAt: true,
+               },
+            },
+         },
+      });
+      return res.json({ itinerary });
+   } catch (error) {
+      console.error("Retrieving itinerary failed:", error);
+      return res.status(500).json({
+         error: "Unable to retrieve itinerary",
+      });
+   }
+});
+
+// adding stop to itinerary
+app.post("/api/itineraries/:id/stops", async (req, res) => {
+   if (!req.session.userId) {
+      return req.status(401).json({ error: "Not authenticated" });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   if (!itineraryId) {
+      return res.status(400).json({ error: "Invalid itinerary ID" });
+   }
+
+   const body = req.body ?? {};
+   const placeName =
+      typeof body.placeName === "string"
+         ? body.placeName.trim()
+         : typeof body.name === "string"
+           ? body.name.trim()
+           : "";
+
+   if (
+      typeof body.placeId !== "string" ||
+      !body.placeId.trim() ||
+      !placeName ||
+      !["restaurant", "attraction"].includes(body.category) ||
+      (body.latitude != null && !Number.isFinite(body.latitude)) ||
+      (body.longitude != null && !Number.isFinite(body.longitude))
+   ) {
+      return res.status(400).json({ error: "Invalid place" });
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+      if (!access) {
+         return res.status(404).json({
+            error: "Itinerary not found",
+         });
+      }
+
+      if (!canEditItinerary(access, req.session.userId)) {
+         return res.status(403).json({
+            error: "You cannot edit this itinerary",
+         });
+      }
+      const maxPosition = await prisma.itineraryStop.aggregate({
+         where: { itineraryId },
+         _max: { position: true },
+      });
+
+      const stop = await prisma.itineraryStop.create({
+         data: {
+            itineraryId,
+            placeId: body.placeId.trim(),
+            placeName,
+            address: typeof body.address === "string" ? body.address.trim() : null,
+            latitude: body.latitude ?? null,
+            longitude: body.longitude ?? null,
+            category: body.category,
+            position: (maxPosition._max.position ?? -1) + 1,
+         },
+      });
+      return res.status(201).json({ stop });
+   } catch (error) {
+      if (error.code === "P2002") {
+         return res.status(409).json({
+            error: "That place is already in this itinerary",
+         });
+      }
+
+      console.error("Adding itinerary stop failed:", error);
+      return res.status(500).json({ error: "Unable to add place" });
+   }
+});
+
+// remove stop
+app.delete("/api/itineraries/:id/stops/:stopId", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({
+         error: "Not authenticated",
+      });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   const stopId = parsePositiveInt(req.params.stopId);
+   if (!itineraryId || !stopId) {
+      return res.status(400).json({ error: "Invalid itinerary or stop ID" });
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+
+      if (!access) {
+         return res.status(404).json({
+            error: "Itinerary not found",
+         });
+      }
+
+      if (!canEditItinerary(access, req.session.userId)) {
+         return res.status(403).json({
+            error: "You cannot edit this itinerary",
+         });
+      }
+
+      const deleted = await prisma.itineraryStop.deleteMany({
+         where: {
+            id: stopId,
+            itineraryId,
+         },
+      });
+
+      if (deleted.count === 0) {
+         return res.status(404).json({
+            error: "Stop not found",
+         });
+      }
+
+      return res.json({
+         message: "Stop removed",
+         stopId,
+      });
+   } catch (error) {
+      console.error("Removing itinerary stop failed:", error);
+      return res.status(500).json({
+         error: "Unable to remove stop",
+      });
+   }
+});
+
+// invite accepted friend
+app.post("/api/itineraries/:id/invitations", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({
+         error: "Not authenticated",
+      });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   const inviteeId = parsePositiveInt(req.body?.userId);
+   if (!itineraryId || !inviteeId) {
+      return res.status(400).json({
+         error: "Invalid itinerary or user ID",
+      });
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+
+      if (!access) {
+         return res.status(404).json({
+            error: "Itinerary not found",
+         });
+      }
+
+      if (!canEditItinerary(access, req.session.userId)) {
+         return res.status(403).json({
+            error: "You cannot invite users",
+         });
+      }
+
+      if (inviteeId === access.ownerId) {
+         return res.status(409).json({ error: "Already a member" });
+      }
+
+      const invitee = await prisma.user.findUnique({
+         where: { id: inviteeId },
+         select: { id: true },
+      });
+      if (!invitee) {
+         return res.status(404).json({ error: "User not found" });
+      }
+
+      const friendship = await prisma.friendship.findFirst({
+         where: {
+            status: "ACCEPTED",
+            OR: [
+               {
+                  requesterId: req.session.userId,
+                  receiverId: inviteeId,
+               },
+               {
+                  requesterId: inviteeId,
+                  receiverId: req.session.userId,
+               },
+            ],
+         },
+         select: { id: true },
+      });
+      if (!friendship) {
+         return res.status(403).json({
+            error: "You can only invite accepted friends only",
+         });
+      }
+
+      const existing = await prisma.itineraryStop.findUnique({
+         where: {
+            itineraryId_userId: {
+               itineraryId,
+               userId: inviteeId,
+            },
+         },
+      });
+      if (existing && (existing.status === "PENDING" || existing.status === "ACCEPTED")) {
+         return res.status(409).json({
+            error: "User has already been invited",
+         });
+      }
+
+      let member;
+      if (existing?.status === "DECLINED") {
+         member = await prisma.itineraryMember.update({
+            where: {
+               itineraryId_userId: {
+                  itineraryId,
+                  userId: inviteeId,
+               },
+            },
+            data: {
+               status: "PENDING",
+               role: "EDITOR",
+            },
+         });
+      } else {
+         member = await prisma.itineraryMember.create({
+            data: {
+               itineraryId,
+               userId: inviteeId,
+               status: "PENDING",
+               role: "EDITOR",
+            },
+         });
+      }
+      return res.status(201).json({ invitation: member });
+   } catch (error) {
+      if (error.code === "P2002") {
+         return res.status(409).json({
+            error: "User has already been invited",
+         });
+      }
+
+      console.error("Creating itinerary invitation failed:", error);
+      return res.status(500).json({
+         error: "Unable to invite user",
+      });
+   }
+});
+
+// list pending invitation for sign-in user
+app.get("/api/itinerary-invitation", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({
+         error: "Not authenticated",
+      });
+   }
+
+   try {
+      const invitations = await prisma.itineraryMember.findMany({
+         where: {
+            userId: req.session.userId,
+            status: "PENDING",
+         },
+         select: {
+            status: true,
+            role: true,
+            invitedAt: true,
+            itinerary: {
+               select: {
+                  id: true,
+                  title: true,
+                  date: true,
+                  owner: {
+                     select: {
+                        id: true,
+                        name: true,
+                     },
+                  },
+               },
+            },
+         },
+         orderBy: {
+            invitedAt: "desc",
+         },
+      });
+
+      return res.json({ invitations });
+   } catch (error) {
+      console.error("Retrieving itinerary invitations failed:", error);
+      return res.status(500).json({
+         error: "Unable to retrieve invitations",
+      });
+   }
+});
+
+// accept / decline invitation
+app.patch("/api/itineraries/:id/invitation", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({
+         error: "Not authenticated",
+      });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   const decision = req.body?.decision;
+
+   if (!itineraryId || !["accept", "decline"].includes(decision)) {
+      return res.status(400).json({
+         error: "Invalid invitation response",
+      });
+   }
+
+   try {
+      const membership = await prisma.itineraryMember.findUnique({
+         where: {
+            itineraryId_userId: {
+               itineraryId,
+               userId: req.session.userId,
+            },
+         },
+         select: {
+            status: true,
+         },
+      });
+
+      if (!membership) {
+         return res.status(404).json({
+            error: "Invitation not found",
+         });
+      }
+      if (membership.status !== "PENDING") {
+         return res.status(409).json({
+            error: "Invitation has already been answered",
+         });
+      }
+
+      const invitation = await prisma.itineraryMember.update({
+         where: {
+            itineraryId_userId: {
+               itineraryId,
+               userId: req.session.userId,
+            },
+         },
+         data: {
+            status: decision === "accept" ? "ACCEPTED" : "DECLINED",
+         },
+      });
+
+      return res.json({ invitation });
+   } catch (error) {
+      console.error("Responding to itinerary invitation failed:", error);
+      return res.status(500).json({
+         error: "Unable to respond to invitation",
+      });
+   }
+});
+
+// recommendations endpoints
+const GOOGLE_PLACE_TYPES = {
+   restaurant: "restaurant",
+   attraction: "tourist_attraction",
+};
+
+const INTEREST_SEARCH_TERMS = {
+   restaurant: {
+      "Art & Culture": "cafe gallery",
+      Fashion: "fashion cafe",
+      "Food & Beverage": "dining",
+      "Beauty & Self-Care": "tea cafe",
+      "Sports & Wellness": "healthy restaurant",
+      Music: "live music restaurant",
+      "Volunteering & Community": "community cafe",
+      "Movies & Games": "casual restaurant",
+      Outdoors: "outdoor dining",
+      "History & Landmarks": "historic restaurant",
+   },
+   attraction: {
+      "Art & Culture": "art museum gallery",
+      Fashion: "fashion district",
+      "Food & Beverage": "food market",
+      "Beauty & Self-Care": "spa wellness",
+      "Sports & Wellness": "sports recreation",
+      Music: "live music venue",
+      "Volunteering & Community": "community center",
+      "Movies & Games": "cinema arcade",
+      Outdoors: "park outdoor",
+      "History & Landmarks": "historic landmark museum",
+   },
+};
+
+// recommendations using Google API
+app.get("/api/recommendations", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not autheticated" });
+   }
+
+   const { category, q = "" } = req.query;
+   if (
+      typeof category !== "string" ||
+      !Object.prototype.hasOwnProperty.call(GOOGLE_PLACE_TYPES, category) ||
+      typeof q !== "string" ||
+      q.length > 100
+   ) {
+      return res.status(400).json({ error: "Invalid search" });
+   }
+
+   const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+   if (!apiKey) {
+      console.error("GOOGLE_MAPS_API_KEY is not configured");
+      return res.status(500).json({ error: "Places search is not configured" });
+   }
+
+   try {
+      const preferences = await prisma.userPreference.findUnique({
+         where: { userId: req.session.userId },
+         select: { interests: true, boroughs: true },
+      });
+
+      const interests = preferences?.interests ?? [];
+      const boroughs = preferences?.boroughs ?? [];
+      const interestTerms = interests
+         .map((interest) => INTEREST_SEARCH_TERMS[category]?.[interest])
+         .filter(Boolean)
+         .slice(0, 3)
+         .join(" ");
+      const hasPreferences = interestTerms.length > 0 || boroughs.length > 0;
+
+      const categoryText = category === "restaurant" ? "restaurant" : "attraction";
+      const userQuery = q.trim();
+      const locations = boroughs.length > 0 ? boroughs : ["New York, NY"];
+
+      const personalizedQueries = locations.map((location) =>
+         [userQuery, interestTerms, categoryText, "in", location]
+            .filter(Boolean)
+            .join(" "),
+      );
+      const generalQuery = [userQuery, categoryText, "in New York, NY"]
+         .filter(Boolean)
+         .join(" ");
+
+      const searchPlaces = async (textQuery) => {
+         const response = await fetch(
+            "https://places.googleapis.com/v1/places:searchText",
+            {
+               method: "POST",
+               headers: {
+                  "Content-Type": "application/json",
+                  "X-Goog-Api-Key": apiKey,
+                  "X-Goog-FieldMask":
+                     "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri",
+               },
+               body: JSON.stringify({
+                  textQuery,
+                  includedType: GOOGLE_PLACE_TYPES[category],
+                  strictTypeFiltering: true,
+                  // rankPreference: "POPULARITY",
+                  pageSize: 10,
+               }),
+            },
+         );
+         if (!response.ok) {
+            console.error("Google Places request failed: ", response.status);
+            throw new Error("Google Places request failed");
+         }
+         return response.json();
+      };
+      let data;
+
+      if (hasPreferences) {
+         const personalizedResponses = await Promise.all(
+            personalizedQueries.map(searchPlaces),
+         );
+
+         const seenPlaceIds = new Set();
+
+         const places = personalizedResponses
+            .flatMap((response) => response.places ?? [])
+            .filter((place) => {
+               if (!place.id || seenPlaceIds.has(place.id)) {
+                  return false;
+               }
+
+               seenPlaceIds.add(place.id);
+               return true;
+            });
+
+         data = { places };
+      }
+
+      if (!data?.places?.length) {
+         data = await searchPlaces(generalQuery);
+      }
+
+      const recommendations = (data.places ?? []).flatMap((place) => {
+         const { latitude, longitude } = place.location ?? {};
+
+         if (
+            !place.id ||
+            !place.displayName?.text ||
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude)
+         ) {
+            return [];
+         }
+
+         return [
+            {
+               id: place.id,
+               name: place.displayName.text,
+               category,
+               address: place.formattedAddress ?? "",
+               latitude,
+               longitude,
+               rating: place.rating ?? null,
+               userRatingCount: place.userRatingCount ?? 0,
+               googleMapsUri: place.googleMapsUri ?? null,
+            },
+         ];
+      });
+      return res.json({ recommendations });
+   } catch (error) {
+      console.log("Search failed:", error);
+      return res
+         .status(502)
+         .json({ error: "Recommendations are temporarily unavailable" });
+   }
+});
 app.listen(PORT, () => {
    console.log(`Server running on http://localhost:${PORT}`);
 });

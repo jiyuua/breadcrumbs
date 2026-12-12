@@ -1,10 +1,13 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import "./Profile.css";
 import FriendsMapWidget from "./FriendsMapWidget";
 import ProfileAvatar from "./ProfileAvatar";
+import Memories from "./Memories";
+import Recommendations from "./Recommendations";
 import { AuthContext } from "../context/AuthContext";
 import axios from "../api/axios";
+import PreferencesForm from "./PreferencesForm";
 const initialSpots = [
    {
       id: 1,
@@ -70,6 +73,7 @@ const memories = [
 
 const menuItems = [
    { id: "overview", label: "Profile", icon: "◉" },
+   { id: "recommendations", label: "Discover", icon: "!" },
    { id: "map", label: "Friends Map", icon: "⌖" },
    { id: "saved", label: "Saved Spots", icon: "♡" },
    { id: "memories", label: "My Memories", icon: "▧" },
@@ -94,16 +98,29 @@ export default function Profile() {
 
    const [active, setActive] = useState("overview");
    const [menuOpen, setMenuOpen] = useState(false);
+   const [itineraryStops, setItineraryStops] = useState([]);
    const [bio, setBio] = useState(
       "Exploring NYC one coffee shop at a time ☕ Food, views, and good company.",
    );
    const [draftName, setDraftName] = useState(name);
    const [draftBio, setDraftBio] = useState(bio);
    const [editing, setEditing] = useState(false);
+   const [showPreferences, setShowPreferences] = useState(false);
    const [saved, setSaved] = useState(initialSpots.slice(0, 3).map((s) => s.id));
    const [filter, setFilter] = useState("All");
    const [search, setSearch] = useState("");
    const [notice, setNotice] = useState("");
+
+   useEffect(() => {
+      if (!showPreferences) return undefined;
+
+      const handleKeyDown = (event) => {
+         if (event.key === "Escape") setShowPreferences(false);
+      };
+
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+   }, [showPreferences]);
 
    const choose = (section) => {
       setActive(section);
@@ -117,6 +134,16 @@ export default function Profile() {
             ? previous.filter((item) => item !== id)
             : [...previous, id],
       );
+   };
+
+   const addItineraryStop = (stop) => {
+      setItineraryStops((current) =>
+         current.some((item) => item.id === stop.id) ? current : [...current, stop],
+      );
+   };
+
+   const removeItineraryStop = (id) => {
+      setItineraryStops((current) => current.filter((stop) => stop.id !== id));
    };
 
    //  handle logging out
@@ -237,7 +264,7 @@ export default function Profile() {
 
             <nav className={menuOpen ? "bp-nav open" : "bp-nav"}>
                <Link to="/">Home</Link>
-               <Link to="/#features">Explore</Link>
+               <button onClick={() => choose("recommendations")}>Discover</button>
                <button onClick={() => choose("map")}>Friends Map</button>
                <button onClick={() => choose("saved")}>Saved</button>
                <button onClick={() => choose("memories")}>Memories</button>
@@ -305,16 +332,26 @@ export default function Profile() {
                            <div className="bp-profile-information">
                               <div className="bp-large-avatar">{name[0]}</div>
 
-                              <button
-                                 className="bp-edit-button"
-                                 onClick={() => {
-                                    setDraftName(name);
-                                    setDraftBio(bio);
-                                    setEditing(true);
-                                 }}>
-                                 ✎ Edit Profile
-                              </button>
-
+                              <div className="bp-profile-actions">
+                                 <button
+                                    type="button"
+                                    className="bp-edit-button"
+                                    onClick={() => {
+                                       setDraftName(name);
+                                       setDraftBio(bio);
+                                       setEditing(true);
+                                    }}>
+                                    ✎ Edit Profile
+                                 </button>
+                                 <button
+                                    type="button"
+                                    className="bp-settings-button"
+                                    aria-label="Edit preferences"
+                                    title="Edit preferences"
+                                    onClick={() => setShowPreferences(true)}>
+                                    ⚙
+                                 </button>
+                              </div>
                               <h1>{name}</h1>
                               <small>⌖ New York, NY</small>
                               <p>{bio}</p>
@@ -370,11 +407,18 @@ export default function Profile() {
 
                      <SavedSpots preview />
                      <FriendsMap preview />
-                    <Memories preview onSeeAll={() => choose("memories")} />
+                     <Memories preview onSeeAll={() => choose("memories")} />
                   </>
                )}
 
                {active === "saved" && <SavedSpots />}
+               {active === "recommendations" && (
+                  <Recommendations
+                     stops={itineraryStops}
+                     onAddStop={addItineraryStop}
+                     onRemoveStop={removeItineraryStop}
+                  />
+               )}
                {active === "map" && <FriendsMap />}
                {active === "memories" && <Memories />}
 
@@ -456,6 +500,33 @@ export default function Profile() {
                      </button>
                   </div>
                </div>
+            </div>
+         )}
+
+         {showPreferences && (
+            <div className="bp-modal-backdrop" onClick={() => setShowPreferences(false)}>
+               <section
+                  className="bp-modal bp-preferences-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="bp-preferences-title"
+                  onClick={(event) => event.stopPropagation()}>
+                  <div className="bp-preferences-heading">
+                     <div>
+                        <span className="bp-eyebrow">MAKE IT YOURS</span>
+                        <h2 id="bp-preferences-title">Preferences</h2>
+                        <p>Update what you enjoy so recommendations fit you better.</p>
+                     </div>
+                     <button
+                        type="button"
+                        className="bp-preferences-close"
+                        aria-label="Close preferences"
+                        onClick={() => setShowPreferences(false)}>
+                        ×
+                     </button>
+                  </div>
+                  <PreferencesForm />
+               </section>
             </div>
          )}
 
