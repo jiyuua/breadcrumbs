@@ -327,10 +327,17 @@
   font-size: 40px;
 }
 
- #root .bp-page .bp-edit-button {
+#root .bp-page .bp-profile-actions {
   position: absolute;
   top: 17px;
   right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+ #root .bp-page .bp-edit-button,
+ #root .bp-page .bp-settings-button {
   padding: 8px 13px;
   border: 1px solid var(--border);
   border-radius: 19px;
@@ -338,6 +345,21 @@
   color: var(--teal);
   font-size: 11px;
   font-weight: 700;
+}
+
+ #root .bp-page .bp-settings-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  font-size: 16px;
+}
+
+ #root .bp-page .bp-edit-button:hover,
+ #root .bp-page .bp-settings-button:hover {
+  border-color: #c8d8ce;
+  background: #eef3e9;
 }
 
  #root .bp-page .bp-profile-information h1 {
@@ -700,24 +722,114 @@
   background: #fffdf9;
 }
 
- #root .bp-page .bp-modal h2 {
+ #root .bp-page .bp-modal:not(.bp-preferences-modal) h2 {
   font-family: Georgia, serif;
   font-size: 27px;
 }
 
- #root .bp-page .bp-modal label {
+ #root .bp-page .bp-modal:not(.bp-preferences-modal) label {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-bottom: 18px;
 }
 
- #root .bp-page .bp-modal input, #root .bp-page .bp-modal textarea {
+ #root .bp-page .bp-modal:not(.bp-preferences-modal) input,
+ #root .bp-page .bp-modal:not(.bp-preferences-modal) textarea {
   padding: 12px;
   border: 1px solid #ddd5c9;
   border-radius: 10px;
   background: white;
   color: var(--ink);
+}
+
+ #root .bp-page .bp-preferences-modal {
+  max-width: 760px;
+  max-height: min(90vh, 900px);
+  overflow: auto;
+  padding: 28px;
+  box-shadow: 0 24px 70px rgba(20, 35, 30, 0.2);
+}
+
+ #root .bp-page .bp-preferences-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+ #root .bp-page .bp-preferences-heading .bp-eyebrow {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+ #root .bp-page .bp-preferences-heading h2 {
+  margin: 0;
+  color: #253c33;
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: 29px;
+  font-weight: 400;
+}
+
+ #root .bp-page .bp-preferences-heading p {
+  margin: 7px 0 0;
+  color: #81786c;
+  font-size: 12px;
+}
+
+ #root .bp-page .bp-preferences-close {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: white;
+  color: #625b53;
+  font-size: 23px;
+  line-height: 1;
+}
+
+ #root .bp-page .bp-preferences-close:hover {
+  border-color: #c8d8ce;
+  background: #eef3e9;
+  color: var(--teal);
+}
+
+ #root .bp-page .bp-preferences-modal .preferences {
+  gap: 18px;
+}
+
+ #root .bp-page .bp-preferences-modal .preferences fieldset {
+  border-color: #e4ded3;
+  background: #fffefa;
+}
+
+ #root .bp-page .bp-preferences-modal .preferences fieldset label {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  margin: 0;
+}
+
+ #root .bp-page .bp-preferences-modal .preferences fieldset label input {
+  padding: 0;
+  border: 0;
+}
+
+ #root .bp-page .bp-preferences-modal .preferences button[type="submit"] {
+  width: auto;
+  min-width: 220px;
+  align-self: flex-end;
+  padding: 0 22px;
 }
 
  #root .bp-page .bp-modal-actions {
@@ -871,6 +983,15 @@
 
    #root .bp-page .bp-map-image {
     height: 290px;
+  }
+
+   #root .bp-page .bp-preferences-modal {
+    max-height: 92vh;
+    padding: 20px;
+  }
+
+   #root .bp-page .bp-preferences-modal .preferences button[type="submit"] {
+    width: 100%;
   }
 }
 
