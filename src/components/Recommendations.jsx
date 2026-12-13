@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useContext, useState, useMemo } from "react";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import { useEffect } from "react";
+import { AuthContext } from "../context/AuthContext";
 import "leaflet/dist/leaflet.css";
 import axios from "../api/axios";
 import "./Recommendations.css";
-import { useEffect } from "react";
 
 function hasValidCoordinates(item) {
    return (
@@ -16,23 +17,57 @@ function hasValidCoordinates(item) {
    );
 }
 
-export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
+export default function Recommendations() {
+   const { auth } = useContext(AuthContext);
+   const currentUserId = auth?.user?.id;
+
+   // itineraries
+   const [itineraries, setItineraries] = useState([]);
+   const [selectedItineraryId, setSelectedItineraryId] = useState(null);
+   const [itinerariesLoading, setItinerariesLoading] = useState(true);
+
+   // recommendations
    const [recommendations, setRecommendations] = useState([]);
-   const [loading, setLoading] = useState(true);
+   const [recommendationsLoading, setRecommendationsLoading] = useState(true);
+   const [currentPage, setCurrentPage] = useState(1);
+
+   const [filters, setFilters] = useState({
+      q: "",
+      budget: "",
+      borough: "",
+      interests: "",
+   });
+   const [submitFilters, setSubmittedFilters] = useState({
+      q: "",
+      budget: "",
+      borough: "",
+      interests: "",
+   });
+   // itinerary planning
+   const [activePlanningTab, setActivePlanningTab] = useState("itinerary");
    const [message, setMessage] = useState("");
 
+   // loading recommendations
    useEffect(() => {
       let isMounted = true;
 
       async function loadRecommendations() {
+         setRecommendationsLoading(true);
          try {
+            const params = {
+               q: submitFilters.q.trim(),
+               budget: submitFilters.budget || undefined,
+               borough: submitFilters.borough || undefined,
+               interests: submitFilters.interests || undefined,
+            };
+
             const [restaurantResponse, attractionResponse] = await Promise.all([
                axios.get("/recommendations", {
-                  params: { category: "restaurant" },
+                  params: { ...params, category: "restaurant" },
                   withCredentials: true,
                }),
                axios.get("/recommendations", {
-                  params: { category: "attraction" },
+                  params: { ...params, category: "attraction" },
                   withCredentials: true,
                }),
             ]);
@@ -42,6 +77,7 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                ...restaurantResponse.data.recommendations,
                ...attractionResponse.data.recommendations,
             ]);
+            setCurrentPage(1);
          } catch (error) {
             if (!isMounted) return;
 
@@ -49,27 +85,84 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                error?.response?.data?.error ?? "Recommendations couldn't be loaded",
             );
          } finally {
-            if (isMounted) setLoading(false);
+            if (isMounted) setRecommendationsLoading(false);
          }
       }
       loadRecommendations();
       return () => {
          isMounted = false;
       };
-   }, []);
+   }, [submitFilters]);
 
-   function addStop(item) {
+   // fetching itinerary endpoints
+   const selectedItinerary = useMemo(
+      () => itineraries.find((itinerary) => itinerary.id === selectedItineraryId) ?? null,
+      [itineraries, selectedItineraryId],
+   );
+
+   async function addStop(item) {
+      if (!selectedItinerary) {
+         setMessage("Create / select itinerary first");
+         return;
+      }
       if (!hasValidCoordinates(item)) {
          setMessage(`${item.name} can't be added because its location is missing.`);
          return;
       }
 
-      setMessage("");
-      onAddStop(item);
+      try {
+         const { data } = await axios.post(
+            `/itineraries/${selectedItinerary.id}/stops`,
+            {
+               placeId: item.id,
+               placeName: item.name,
+               address: item.address,
+               latitude: item.latitude,
+               longitude: item.longitude,
+               category: item.category,
+            },
+            { withCredentials: true },
+         );
+
+         setItineraries((current) =>
+            current.map((itinerary) =>
+               itinerary.id === selectedItinerary.id
+                  ? {
+                       ...itinerary,
+                       stops: [...itinerary.stops, data.stop],
+                    }
+                  : itinerary,
+            ),
+         );
+         setMessage(`${item.name} added`);
+      } catch (error) {
+         setMessage(error?.response?.data?.error ?? "Place couldn't be added");
+      }
    }
 
-   function removeStop(id) {
-      onRemoveStop(id);
+   // remove itinerary stop
+   async function removeStop(stopId) {
+      try {
+         await axios.delete(`/itineraries/${selectedItinerary.id}/stops/${stopId}`, {
+            withCredentials: true,
+         });
+
+         // create new itinerary object with stop removed
+         setItineraries((current) =>
+            current.map((itinerary) =>
+               itinerary.id === selectedItinerary.id
+                  ? {
+                       ...itinerary,
+                       stops: itinerary.stops.filter((stop) => stop.id !== stopId),
+                    }
+                  : itinerary,
+            ),
+         );
+
+         setMessage("Stop removed");
+      } catch (error) {
+         setMessage(error?.response?.data?.error ?? "Stop couldn't be removed");
+      }
    }
    return (
       <div className="br-page br-embedded">
@@ -99,17 +192,19 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                      <span className="br-count">{recommendations.length} ideas</span>
                   </div>
 
-                  {loading && (
+                  {recommendationsLoading && (
                      <p className="br-message" role="status">
                         Loading recommendations...
                      </p>
                   )}
 
-                  {!loading && recommendations.length === 0 && !message && (
-                     <p className="br-message" role="status">
-                        No recommendations found
-                     </p>
-                  )}
+                  {!recommendationsLoading &&
+                     recommendations.length === 0 &&
+                     !message && (
+                        <p className="br-message" role="status">
+                           No recommendations found
+                        </p>
+                     )}
 
                   <div className="br-cards">
                      {recommendations.map((item) => {
