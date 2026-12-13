@@ -2239,6 +2239,39 @@ const INTEREST_SEARCH_TERMS = {
    },
 };
 
+const configuredPlacesDailyLimit = Number.parseInt(
+   process.env.GOOGLE_PLACES_DAILY_LIMIT ?? "100",
+   10,
+);
+const GOOGLE_PLACES_DAILY_LIMIT =
+   Number.isFinite(configuredPlacesDailyLimit) && configuredPlacesDailyLimit > 0
+      ? configuredPlacesDailyLimit
+      : 100;
+
+const googlePlacesQuota = {
+   dateKey: "",
+   calls: 0,
+};
+
+const getUtcDateKey = () => new Date().toISOString().slice(0, 10);
+
+const reserveGooglePlacesCall = () => {
+   const dateKey = getUtcDateKey();
+
+   if (googlePlacesQuota.dateKey !== dateKey) {
+      googlePlacesQuota.dateKey = dateKey;
+      googlePlacesQuota.calls = 0;
+   }
+
+   if (googlePlacesQuota.calls >= GOOGLE_PLACES_DAILY_LIMIT) {
+      const error = new Error("Google Places daily limit reached");
+      error.code = "GOOGLE_PLACES_DAILY_LIMIT";
+      throw error;
+   }
+
+   googlePlacesQuota.calls += 1;
+};
+
 // recommendations using Google API
 app.get("/api/recommendations", async (req, res) => {
    if (!req.session.userId) {
@@ -2290,6 +2323,8 @@ app.get("/api/recommendations", async (req, res) => {
          .join(" ");
 
       const searchPlaces = async (textQuery) => {
+         reserveGooglePlacesCall();
+
          const response = await fetch(
             "https://places.googleapis.com/v1/places:searchText",
             {
@@ -2370,6 +2405,20 @@ app.get("/api/recommendations", async (req, res) => {
       });
       return res.json({ recommendations });
    } catch (error) {
+      // google places API limit
+      if (error?.code === "GOOGLE_PLACES_DAILY_LIMIT") {
+         const now = new Date();
+         const tomorrow = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
+         );
+         const retryAfterSeconds = Math.ceil((tomorrow.getTime() - now.getTime()) / 1000);
+
+         res.set("Retry-After", String(retryAfterSeconds));
+         return res.status(429).json({
+            error: "Daily recommendations limit reached",
+         });
+      }
+
       console.log("Search failed:", error);
       return res
          .status(502)

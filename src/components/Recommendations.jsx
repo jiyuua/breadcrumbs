@@ -18,6 +18,17 @@ function hasValidCoordinates(item) {
 
 export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
    const [recommendations, setRecommendations] = useState([]);
+   const [activePlanningTab, setActivePlanningTab] = useState("itinerary");
+
+   const [currentRecommendationsPage, setCurrentRecommendationsPage] = useState(1);
+
+   // limit recommendations to 4 on the page
+   // can click next / back for more
+   const PAGE_SIZE = 4;
+   const totalPages = Math.ceil(recommendations.length / PAGE_SIZE);
+   const pageStart = (currentRecommendationsPage - 1) * PAGE_SIZE;
+   const visibleRecommendations = recommendations.slice(pageStart, pageStart + PAGE_SIZE);
+
    const [loading, setLoading] = useState(true);
    const [message, setMessage] = useState("");
 
@@ -42,6 +53,7 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                ...restaurantResponse.data.recommendations,
                ...attractionResponse.data.recommendations,
             ]);
+            setCurrentRecommendationsPage(1);
          } catch (error) {
             if (!isMounted) return;
 
@@ -112,7 +124,7 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                   )}
 
                   <div className="br-cards">
-                     {recommendations.map((item) => {
+                     {visibleRecommendations.map((item) => {
                         const alreadyAdded = stops.some((stop) => stop.id === item.id);
 
                         return (
@@ -149,72 +161,138 @@ export default function Recommendations({ stops, onAddStop, onRemoveStop }) {
                         );
                      })}
                   </div>
+
+                  {/* pagination */}
+                  {recommendations.length > PAGE_SIZE && (
+                     <div className="br-pagination" aria-label="Recommendation pages">
+                        <button
+                           type="button"
+                           onClick={() =>
+                              setCurrentRecommendationsPage((page) =>
+                                 Math.max(1, page - 1),
+                              )
+                           }
+                           disabled={currentRecommendationsPage == 1}>
+                           Previous
+                        </button>
+                        <span>
+                           Page {currentRecommendationsPage} of {totalPages}
+                        </span>
+                        <button
+                           type="button"
+                           onClick={() =>
+                              setCurrentRecommendationsPage((page) =>
+                                 Math.min(totalPages, page + 1),
+                              )
+                           }
+                           disabled={currentRecommendationsPage >= totalPages}>
+                           Next
+                        </button>
+                     </div>
+                  )}
                </section>
 
+               {/* tabs for itinerary planning and map */}
                <aside className="br-planning" aria-label="Itinerary planner">
-                  <section className="br-panel" aria-labelledby="br-itinerary-title">
-                     <div className="br-panel-heading">
-                        <div>
-                           <h2 id="br-itinerary-title">My itinerary</h2>
-                        </div>
-                        <span className="br-stop-count">{stops.length}</span>
-                     </div>
+                  <div
+                     className="br-planner-tabs"
+                     role="tablist"
+                     aria-label="Planner views">
+                     <button
+                        id="br-itinerary-tab"
+                        className={
+                           activePlanningTab === "itinerary"
+                              ? "br-planner-tab br-planner-tab-active"
+                              : "br-planner-tab"
+                        }
+                        type="button"
+                        role="tab"
+                        aria-selected={activePlanningTab === "itinerary"}
+                        aria-controls="br-itinerary-panel"
+                        onClick={() => setActivePlanningTab("itinerary")}>
+                        Itinerary
+                     </button>
+                     <button
+                        id="br-map-tab"
+                        className={
+                           activePlanningTab === "map"
+                              ? "br-planner-tab br-planner-tab-active"
+                              : "br-planner-tab"
+                        }
+                        type="button"
+                        role="tab"
+                        aria-selected={activePlanningTab === "map"}
+                        aria-controls="br-map-panel"
+                        onClick={() => setActivePlanningTab("map")}>
+                        Map
+                     </button>
+                  </div>
 
-                     {stops.length ? (
-                        <ol className="br-stop-list">
-                           {stops.map((stop, index) => (
-                              <li className="br-stop" key={stop.id}>
-                                 <span className="br-stop-number">{index + 1}</span>
-                                 <div className="br-stop-copy">
-                                    <strong>{stop.name}</strong>
-                                    <small>{stop.address}</small>
-                                 </div>
-                                 <button
-                                    className="br-remove-button"
-                                    type="button"
-                                    onClick={() => removeStop(stop.id)}
-                                    aria-label={`Remove ${stop.name} from itinerary`}>
-                                    ×
-                                 </button>
-                              </li>
-                           ))}
-                        </ol>
-                     ) : (
-                        <p className="br-empty">
-                           Your itinerary is empty. Add a recommendation to start
-                           planning.
-                        </p>
-                     )}
-                  </section>
-
-                  <section
-                     className="br-panel br-map-panel"
-                     aria-labelledby="br-map-title">
-                     <div className="br-panel-heading">
-                        <div>
-                           <h2 id="br-map-title">Itinerary map</h2>
+                  {activePlanningTab === "itinerary" ? (
+                     <section className="br-panel" aria-labelledby="br-itinerary-title">
+                        <div className="br-panel-heading">
+                           <div>
+                              <h2 id="br-itinerary-title">My itinerary</h2>
+                           </div>
+                           <span className="br-stop-count">{stops.length}</span>
                         </div>
-                     </div>
-                     <div className="br-map">
-                        <MapContainer
-                           center={[40.7484, -73.9857]}
-                           zoom={12}
-                           scrollWheelZoom={false}
-                           className="br-map-canvas">
-                           <TileLayer
-                              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                           />
-                           {stops.map((stop) => (
-                              <Marker
-                                 key={stop.id}
-                                 position={[stop.latitude, stop.longitude]}>
-                                 <Popup>{stop.name}</Popup>
-                              </Marker>
-                           ))}
-                        </MapContainer>
-                     </div>
-                  </section>
+
+                        {stops.length ? (
+                           <ol className="br-stop-list">
+                              {stops.map((stop, index) => (
+                                 <li className="br-stop" key={stop.id}>
+                                    <span className="br-stop-number">{index + 1}</span>
+                                    <div className="br-stop-copy">
+                                       <strong>{stop.name}</strong>
+                                       <small>{stop.address}</small>
+                                    </div>
+                                    <button
+                                       className="br-remove-button"
+                                       type="button"
+                                       onClick={() => removeStop(stop.id)}
+                                       aria-label={`Remove ${stop.name} from itinerary`}>
+                                       ×
+                                    </button>
+                                 </li>
+                              ))}
+                           </ol>
+                        ) : (
+                           <p className="br-empty">
+                              Your itinerary is empty. Add a recommendation to start
+                              planning.
+                           </p>
+                        )}
+                     </section>
+                  ) : (
+                     <section
+                        className="br-panel br-map-panel"
+                        aria-labelledby="br-map-title">
+                        <div className="br-panel-heading">
+                           <div>
+                              <h2 id="br-map-title">Itinerary map</h2>
+                           </div>
+                        </div>
+                        <div className="br-map">
+                           <MapContainer
+                              center={[40.7484, -73.9857]}
+                              zoom={12}
+                              scrollWheelZoom={false}
+                              className="br-map-canvas">
+                              <TileLayer
+                                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                              />
+                              {stops.map((stop) => (
+                                 <Marker
+                                    key={stop.id}
+                                    position={[stop.latitude, stop.longitude]}>
+                                    <Popup>{stop.name}</Popup>
+                                 </Marker>
+                              ))}
+                           </MapContainer>
+                        </div>
+                     </section>
+                  )}
                </aside>
             </div>
          </main>
