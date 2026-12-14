@@ -1,45 +1,17 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import "./Memories.css";
 
-const starterMemories = [
-  {
-    id: 1,
-    title: "A Brooklyn kind of day",
-    date: "October 2026",
-    location: "DUMBO, Brooklyn",
-    description: "Good food, great company, and a beautiful day in Brooklyn.",
-    photos: ["/assets/friendsnyc.jpg"],
-    friends: ["Katherin", "Jin"],
-    collection: "NYC Adventures",
-    favorite: false,
-    comments: [],
-  },
-  {
-    id: 2,
-    title: "Coffee & conversations",
-    date: "September 2026",
-    location: "Manhattan",
-    description: "A little coffee break worth remembering.",
-    photos: ["/assets/cafe.jpg"],
-    friends: [],
-    collection: "Coffee & Bites",
-    favorite: false,
-    comments: [],
-  },
-  {
-    id: 3,
-    title: "City lights",
-    date: "August 2026",
-    location: "Times Square",
-    description: "New York really does hit different at night.",
-    photos: ["/assets/timessquare-new.jpg"],
-    friends: [],
-    collection: "NYC Adventures",
-    favorite: false,
-    comments: [],
-  },
-];
+import {
+  getMemories,
+  getFriendsMemories,
+  createMemory as saveMemory,
+  uploadPhotos,
+  getPhotoUrl,
+  updateVisibility,
+  deletePhoto,
+  deleteMemory,
+} from "../api/memories";
 
 const emptyForm = {
   title: "",
@@ -47,22 +19,113 @@ const emptyForm = {
   description: "",
   collection: "NYC Adventures",
   friends: "",
+  visibility: "PRIVATE",
 };
 
 export default function Memories({ preview = false, onSeeAll }) {
-  const [memories, setMemories] = useState(starterMemories);
+  const [memories, setMemories] = useState([]);
+  const [friendsMemories, setFriendsMemories] = useState([]);
+  const [view, setView] = useState("mine");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [selected, setSelected] = useState(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [uploads, setUploads] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [pendingMemoryId, setPendingMemoryId] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [comment, setComment] = useState("");
 
-  const selectedMemory = memories.find((m) => m.id === selected);
+useEffect(() => {
+  let cancelled = false;
 
-  const visible = memories.filter((memory) => {
+  async function loadMemories() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const [savedMemories, sharedMemories] = await Promise.all([
+  getMemories(),
+  preview ? Promise.resolve([]) : getFriendsMemories(),
+]);
+
+      const formattedMemories = await Promise.all(
+  [...savedMemories, ...sharedMemories].map(async (memory) => {
+          const photos = await Promise.all(
+            (memory.photos || []).map(async (photo) => {
+              try {
+                return await getPhotoUrl(memory.id, photo.id);
+              } catch {
+                return null;
+              }
+            })
+          );
+
+          return {
+            ...memory,
+            date: new Date(memory.createdAt).toLocaleDateString(
+              "en-US",
+              {
+                month: "long",
+                year: "numeric",
+              }
+            ),
+            photos: photos.filter(Boolean),
+            photoIds: (memory.photos || [])
+  .filter((_, index) => Boolean(photos[index]))
+  .map((photo) => photo.id),
+            friends: [],
+            collection: "",
+            favorite: false,
+            comments: [],
+          };
+        })
+      );
+
+      if (!cancelled) {
+  setMemories(
+    formattedMemories.filter((memory) => !memory.user)
+  );
+
+  setFriendsMemories(
+    formattedMemories.filter((memory) => memory.user)
+  );
+}
+    } catch (err) {
+      if (!cancelled) {
+        setError(
+          err.response?.data?.message ||
+          "Unable to load memories."
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }
+  }
+
+  loadMemories();
+
+  return () => {
+    cancelled = true;
+  };
+}, [preview]);
+
+
+  const activeMemories =
+  view === "mine" ? memories : friendsMemories;
+
+const selectedMemory = activeMemories.find(
+  (m) => m.id === selected
+);
+
+const isOwner = view === "mine";
+
+  const visible = activeMemories.filter((memory) => {
     const matchesSearch = [
       memory.title,
       memory.location,
@@ -80,87 +143,176 @@ export default function Memories({ preview = false, onSeeAll }) {
     return matchesSearch && matchesFilter;
   });
 
-  const toggleFavorite = (id) => {
-    setMemories((previous) =>
-      previous.map((memory) =>
-        memory.id === id
-          ? { ...memory, favorite: !memory.favorite }
-          : memory
+
+const handlePhotos = async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+
+  setUploadError("");
+
+  const remaining = 6 - uploads.length;
+  const accepted = files.slice(0, remaining);
+  const allowedTypes = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
+
+if (accepted.some((file) => !allowedTypes.includes(file.type))) {
+  setUploadError("Please select JPEG, PNG, or WebP images.");
+  return;
+}
+
+  if (accepted.some((file) => file.size > 10 * 1024 * 1024)) {
+    setUploadError("Each photo must be 10 MB or smaller.");
+    return;
+  }
+
+  try {
+    const photos = await Promise.all(
+      accepted.map(
+        (file) =>
+          new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () =>
+              resolve({
+                file,
+                preview: reader.result,
+              });
+
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          })
       )
     );
-  };
 
-  const handlePhotos = (event) => {
-    const files = Array.from(event.target.files || []);
-    const remaining = 6 - uploads.length;
-    const accepted = files.slice(0, remaining);
+    setUploads((previous) =>
+      [...previous, ...photos].slice(0, 6)
+    );
+  } catch {
+    setUploadError("Unable to read the selected photos.");
+  }
+};
 
-    const readers = accepted.map(
-      (file) =>
-        new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.readAsDataURL(file);
-        })
+const createMemory = async (event) => {
+  event.preventDefault();
+
+  if (!form.title.trim() || uploads.length === 0 || saving) return;
+
+  setSaving(true);
+  setUploadError("");
+
+  try {
+    let memoryId = pendingMemoryId;
+
+    if (!memoryId) {
+      const memory = await saveMemory({
+        title: form.title.trim(),
+        location: form.location.trim() || "New York City",
+        description: form.description.trim(),
+        visibility: form.visibility,
+      });
+
+      memoryId = memory.id;
+      setPendingMemoryId(memoryId);
+    }
+
+    await uploadPhotos(
+      memoryId,
+      uploads.map((photo) => photo.file)
     );
 
-    Promise.all(readers).then((photos) => {
-      setUploads((previous) => [...previous, ...photos].slice(0, 6));
-    });
-    event.target.value = "";
-  };
-
-  const createMemory = (event) => {
-    event.preventDefault();
-
-    if (!form.title.trim() || uploads.length === 0) return;
-
-    const memory = {
-      id: Date.now(),
-      title: form.title.trim(),
-      date: new Date().toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-      }),
-      location: form.location.trim() || "New York City",
-      description: form.description.trim(),
-      collection: form.collection,
-      friends: form.friends
-        .split(",")
-        .map((friend) => friend.trim())
-        .filter(Boolean),
-      photos: uploads,
-      favorite: false,
-      comments: [],
-    };
-
-    setMemories((previous) => [memory, ...previous]);
+    setPendingMemoryId(null);
     setCreating(false);
     setForm(emptyForm);
     setUploads([]);
     setSearch("");
+    setView("mine");
     setFilter("All");
-  };
 
-  const addComment = (event) => {
-    event.preventDefault();
-    if (!comment.trim() || selected === null) return;
+    window.location.reload();
+  } catch (err) {
+    setUploadError(
+      err.response?.data?.message ||
+      "Unable to save your memory. Please try again."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
+
+  
+     
+const handleDeleteMemory = async (memoryId) => {
+  if (!isOwner) return;
+
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this memory and all its photos?"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await deleteMemory(memoryId);
+
+    setMemories((previous) =>
+      previous.filter((memory) => memory.id !== memoryId)
+    );
+
+    setSelected(null);
+    setPhotoIndex(0);
+  } catch (err) {
+    alert(
+      err.response?.data?.message ||
+      "Unable to delete memory."
+    );
+  }
+};
+
+const handleDeletePhoto = async () => {
+  if (!isOwner || !selectedMemory) return;
+
+  const memoryId = selectedMemory.id;
+  const photoId = selectedMemory.photoIds?.[photoIndex];
+
+  if (!photoId) return;
+
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this photo?"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await deletePhoto(memoryId, photoId);
 
     setMemories((previous) =>
       previous.map((memory) =>
-        memory.id === selected
+        memory.id === memoryId
           ? {
               ...memory,
-              comments: [
-                ...memory.comments,
-                { id: Date.now(), author: "You", text: comment.trim() },
-              ],
+              photos: memory.photos.filter(
+                (_, index) => index !== photoIndex
+              ),
+              photoIds: memory.photoIds.filter(
+                (id) => id !== photoId
+              ),
             }
           : memory
       )
     );
-    setComment("");
-  };
+
+    setPhotoIndex(0);
+  } catch (err) {
+    alert(
+      err.response?.data?.message ||
+      "Unable to delete photo."
+    );
+  }
+};
+
 
   return (
     <section className="bp-panel bp-memories-panel">
@@ -195,21 +347,45 @@ export default function Memories({ preview = false, onSeeAll }) {
             onChange={(event) => setSearch(event.target.value)}
           />
 
-          <div className="bp-memory-filters">
-            {["All", "With Friends", "Favorites"].map((item) => (
-              <button
-                key={item}
-                className={filter === item ? "active" : ""}
-                onClick={() => setFilter(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
+          
+<div className="bp-memory-filters">
+  <button
+    className={view === "mine" ? "active" : ""}
+    onClick={() => {
+      setView("mine");
+      setSelected(null);
+      setSearch("");
+      setFilter("All");
+    }}
+  >
+    My Memories
+  </button>
+
+  <button
+    className={view === "friends" ? "active" : ""}
+    onClick={() => {
+      setView("friends");
+      setSelected(null);
+      setSearch("");
+      setFilter("All");
+    }}
+  >
+    Friends' Memories
+  </button>
+</div>
+
         </div>
       )}
 
-      {visible.length === 0 ? (
+      {loading ? (
+  <p className="bp-memory-empty">
+    Loading your memories...
+  </p>
+) : error ? (
+  <p className="bp-memory-empty" role="alert">
+    {error}
+  </p>
+) : visible.length === 0 ? (
         <p className="bp-memory-empty">
           No memories found. Your next adventure is waiting! ✦
         </p>
@@ -226,33 +402,34 @@ export default function Memories({ preview = false, onSeeAll }) {
                   }}
                   aria-label={`View ${memory.title}`}
                 >
-                  <img src={memory.photos[0]} alt={memory.title} />
+                 {memory.photos.length > 0 ? (
+  <img src={memory.photos[0]} alt={memory.title} />
+) : (
+  <div className="bp-memory-no-photo">
+    No photos yet
+  </div>
+)}
                 </button>
 
-                {!preview && (
-                  <button
-                    className={`bp-memory-favorite ${
-                      memory.favorite ? "active" : ""
-                    }`}
-                    onClick={() => toggleFavorite(memory.id)}
-                    aria-label={
-                      memory.favorite ? "Remove favorite" : "Add favorite"
-                    }
-                  >
-                    {memory.favorite ? "♥" : "♡"}
-                  </button>
-                )}
+
               </div>
 
               <div className="bp-memory-card-content">
                 <small>{memory.date}</small>
                 <h3>{memory.title}</h3>
+                {memory.user && (
+  <small>Shared by {memory.user.name}</small>
+)}
+                <small className="bp-memory-visibility">
+  {memory.visibility === "FRIENDS"
+    ? "👥 Shared with friends"
+    : "🔒 Private"}
+</small>
                 <p>⌖ {memory.location}</p>
 
                 {!preview && (
                   <div className="bp-memory-card-footer">
                     <span>▧ {memory.photos.length} photos</span>
-                    <span>♡ {memory.comments.length} comments</span>
                   </div>
                 )}
 
@@ -292,11 +469,16 @@ export default function Memories({ preview = false, onSeeAll }) {
             </button>
 
             <div className="bp-memory-gallery">
-              <img
-                src={selectedMemory.photos[photoIndex]}
-                alt={selectedMemory.title}
-              />
-
+              {selectedMemory.photos.length > 0 ? (
+  <img
+    src={selectedMemory.photos[photoIndex]}
+    alt={selectedMemory.title}
+  />
+) : (
+  <div className="bp-memory-no-photo">
+    No photos yet
+  </div>
+)}
               {selectedMemory.photos.length > 1 && (
                 <div className="bp-memory-gallery-controls">
                   <button
@@ -330,50 +512,68 @@ export default function Memories({ preview = false, onSeeAll }) {
             <div className="bp-memory-dialog-content">
               <small>{selectedMemory.date}</small>
               <h2>{selectedMemory.title}</h2>
+{isOwner && (
+<label>
+  Memory visibility
+  <select
+    value={selectedMemory.visibility}
+    onChange={async (event) => {
+      const visibility = event.target.value;
+
+      try {
+        await updateVisibility(
+          selectedMemory.id,
+          visibility
+        );
+
+        setMemories((previous) =>
+          previous.map((memory) =>
+            memory.id === selectedMemory.id
+              ? { ...memory, visibility }
+              : memory
+          )
+        );
+      } catch (err) {
+        alert(
+          err.response?.data?.message ||
+          "Unable to update memory visibility."
+        );
+      }
+    }}
+  >
+    <option value="PRIVATE">Private - Only me</option>
+    <option value="FRIENDS">Share with friends</option>
+  </select>
+</label>
+)}
+
               <p>⌖ {selectedMemory.location}</p>
               <p>{selectedMemory.description}</p>
 
-              <p className="bp-memory-collection">
-                ▧ {selectedMemory.collection}
-              </p>
+{isOwner && (
+  <div className="bp-memory-actions">
+    {selectedMemory.photos.length > 0 && (
+      <button
+        type="button"
+        onClick={handleDeletePhoto}
+        className="bp-memory-delete"
+      >
+        Delete this photo
+      </button>
+    )}
 
-              {selectedMemory.friends.length > 0 && (
-                <p>
-                  With {selectedMemory.friends.join(", ")}
-                </p>
-              )}
+    <button
+      type="button"
+      onClick={() =>
+        handleDeleteMemory(selectedMemory.id)
+      }
+      className="bp-memory-delete"
+    >
+      Delete memory
+    </button>
+  </div>
+)}
 
-              <button
-                className="bp-memory-like"
-                onClick={() => toggleFavorite(selectedMemory.id)}
-              >
-                {selectedMemory.favorite ? "♥ Favorited" : "♡ Add to favorites"}
-              </button>
-
-              <div className="bp-memory-comments">
-                <h3>Comments</h3>
-
-                {selectedMemory.comments.length === 0 && (
-                  <p>No comments yet. Start the conversation!</p>
-                )}
-
-                {selectedMemory.comments.map((entry) => (
-                  <div key={entry.id} className="bp-memory-comment">
-                    <strong>{entry.author}</strong>
-                    <p>{entry.text}</p>
-                  </div>
-                ))}
-
-                <form onSubmit={addComment}>
-                  <input
-                    value={comment}
-                    onChange={(event) => setComment(event.target.value)}
-                    placeholder="Leave a little note..."
-                    aria-label="Write a comment"
-                  />
-                  <button type="submit">Post</button>
-                </form>
-              </div>
             </div>
           </div>
         </div>
@@ -439,42 +639,34 @@ export default function Memories({ preview = false, onSeeAll }) {
                 />
               </label>
 
-              <label>
-                Collection
-                <select
-                  value={form.collection}
-                  onChange={(event) =>
-                    setForm({ ...form, collection: event.target.value })
-                  }
-                >
-                  <option>NYC Adventures</option>
-                  <option>Coffee & Bites</option>
-                  <option>With Friends</option>
-                  <option>Little Moments</option>
-                </select>
-              </label>
+              
+<label>
+  Who can see this memory?
+  <select
+    value={form.visibility}
+    disabled={saving || pendingMemoryId !== null}
+    onChange={(event) =>
+      setForm({
+        ...form,
+        visibility: event.target.value,
+      })
+    }
+  >
+    <option value="PRIVATE">Private — Only me</option>
+    <option value="FRIENDS">Share with friends</option>
+  </select>
+</label>
 
-              <label>
-                Friends (separate names with commas)
-                <input
-                  value={form.friends}
-                  onChange={(event) =>
-                    setForm({ ...form, friends: event.target.value })
-                  }
-                  placeholder="Katherin, Jin, Omar"
-                />
-              </label>
-
-              <label>
-                Upload photos (up to 6)
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handlePhotos}
-                  disabled={uploads.length >= 6}
-                />
-              </label>
+<label>
+  Upload photos (up to 6)
+  <input
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+    multiple
+    onChange={handlePhotos}
+    disabled={saving || uploads.length >= 6}
+  />
+</label>
 
               <p>{uploads.length} / 6 photos selected</p>
 
@@ -482,7 +674,7 @@ export default function Memories({ preview = false, onSeeAll }) {
                 <div className="bp-memory-upload-preview">
                   {uploads.map((photo, index) => (
                     <div key={index}>
-                      <img src={photo} alt={`Upload ${index + 1}`} />
+                    <img src={photo.preview} alt={`Upload ${index + 1}`} />
                       <button
                         type="button"
                         onClick={() =>
@@ -498,13 +690,25 @@ export default function Memories({ preview = false, onSeeAll }) {
                 </div>
               )}
 
-              <button
-                className="bp-memory-submit"
-                type="submit"
-                disabled={!form.title.trim() || uploads.length === 0}
-              >
-                Save Memory ✦
-              </button>
+              
+{uploadError && (
+  <p role="alert" style={{ color: "#b91c1c" }}>
+    {uploadError}
+  </p>
+)}
+
+<button
+  className="bp-memory-submit"
+  type="submit"
+  disabled={
+    saving ||
+    !form.title.trim() ||
+    uploads.length === 0
+  }
+>
+  {saving ? "Saving your memory..." : "Save Memory ✦"}
+</button>
+
             </form>
           </div>
         </div>
