@@ -536,7 +536,8 @@
 }
 
  #root .bp-page .bp-spot-details small {
-  color: #8b8275;
+  color: #2f2924;
+  font-weight: 700;
 }
 
  #root .bp-page .bp-spot-details span {
@@ -546,6 +547,17 @@
   background: #e8eee5;
   color: var(--teal);
   font-size: 10px;
+}
+
+.bp-spot {
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bp-spot:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+  border-color: #d49a45;
 }
 
 /* FRIENDS MAP */
