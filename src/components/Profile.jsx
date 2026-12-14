@@ -5,6 +5,7 @@ import FriendsMapWidget from "./FriendsMapWidget";
 import ProfileAvatar from "./ProfileAvatar";
 import { AuthContext } from "../context/AuthContext";
 import axios from "../api/axios";
+import Memories from "./Memories";
 const initialSpots = [
    {
       id: 1,
