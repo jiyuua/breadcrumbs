@@ -1665,6 +1665,50 @@ function canEditItinerary(access, userId) {
    );
 }
 
+function getPlaceCategory(types = []) {
+   if (
+     types.some((type) =>
+       ["restaurant", "bar", "cafe", "bakery", "meal_takeaway", "meal_delivery"].includes(type)
+     )
+   ) {
+     return "Food";
+   }
+ 
+   if (
+     types.some((type) =>
+       ["park", "national_park", "garden", "hiking_area"].includes(type)
+     )
+   ) {
+     return "Nature";
+   }
+ 
+   if (
+     types.some((type) =>
+       ["museum", "art_gallery", "performing_arts_theater"].includes(type)
+     )
+   ) {
+     return "Culture";
+   }
+ 
+   if (
+     types.some((type) =>
+       ["tourist_attraction", "observation_wheel"].includes(type)
+     )
+   ) {
+     return "Views";
+   }
+ 
+   if (
+     types.some((type) =>
+       ["amusement_park", "bowling_alley", "adventure_sports_center"].includes(type)
+     )
+   ) {
+     return "Adventure";
+   }
+ 
+   return "Other";
+}
+
 // create an itinerary
 app.post("/api/itineraries", async (req, res) => {
    if (!req.session.userId) {
@@ -2490,7 +2534,7 @@ app.get("/api/recommendations", async (req, res) => {
                   "Content-Type": "application/json",
                   "X-Goog-Api-Key": apiKey,
                   "X-Goog-FieldMask":
-                     "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri",
+                     "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri,places.types",
                },
                body: JSON.stringify({
                   textQuery,
@@ -2550,7 +2594,7 @@ app.get("/api/recommendations", async (req, res) => {
             {
                id: place.id,
                name: place.displayName.text,
-               category,
+               category: getPlaceCategory(place.types),
                address: place.formattedAddress ?? "",
                latitude,
                longitude,
@@ -2582,6 +2626,95 @@ app.get("/api/recommendations", async (req, res) => {
          .json({ error: "Recommendations are temporarily unavailable" });
    }
 });
+
+// ==================== SAVED SPOTS ====================
+
+// Get the logged-in user's saved spots
+app.get("/api/saved-spots", async (req, res) => {
+   try {
+     const userId = req.session.userId;
+ 
+     if (!userId) {
+       return res.status(401).json({ message: "Not authenticated" });
+     }
+ 
+     const spots = await prisma.savedSpot.findMany({
+       where: { userId },
+       orderBy: { createdAt: "desc" },
+     });
+ 
+     res.status(200).json(spots);
+   } catch (error) {
+     console.error("Error fetching saved spots:", error);
+     res.status(500).json({ message: "Failed to fetch saved spots" });
+   }
+ });
+ 
+ // Save a spot for the logged-in user
+ app.post("/api/saved-spots", async (req, res) => {
+   try {
+     const userId = req.session.userId;
+ 
+     if (!userId) {
+       return res.status(401).json({ message: "Not authenticated" });
+     }
+ 
+     const { placeId, name, area, category, image } = req.body;
+ 
+     if (!placeId || !name) {
+       return res.status(400).json({
+         message: "placeId and name are required",
+       });
+     }
+ 
+     const spot = await prisma.savedSpot.upsert({
+       where: {
+         userId_placeId: {
+           userId,
+           placeId: String(placeId),
+         },
+       },
+       update: { name, area, category, image },
+       create: {
+         userId,
+         placeId: String(placeId),
+         name,
+         area,
+         category,
+         image,
+       },
+     });
+ 
+     res.status(200).json(spot);
+   } catch (error) {
+     console.error("Error saving spot:", error);
+     res.status(500).json({ message: "Failed to save spot" });
+   }
+ });
+ 
+ // Remove a saved spot
+ app.delete("/api/saved-spots/:placeId", async (req, res) => {
+   try {
+     const userId = req.session.userId;
+ 
+     if (!userId) {
+       return res.status(401).json({ message: "Not authenticated" });
+     }
+ 
+     await prisma.savedSpot.deleteMany({
+       where: {
+         userId,
+         placeId: req.params.placeId,
+       },
+     });
+ 
+     res.status(200).json({ message: "Spot removed from saved spots" });
+   } catch (error) {
+     console.error("Error removing saved spot:", error);
+     res.status(500).json({ message: "Failed to remove saved spot" });
+   }
+ });
+
 app.listen(PORT, () => {
    console.log(`Server running on http://localhost:${PORT}`);
 });

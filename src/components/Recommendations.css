@@ -632,6 +632,20 @@
    background: #fff;
 }
 
+.br-save-button {
+   margin-left: auto;
+   border: none;
+   background: transparent;
+   font-size: 1.5rem;
+   cursor: pointer;
+   color: #e45b75;
+   padding: 2px 8px;
+ }
+ 
+ .br-save-button:hover {
+   transform: scale(1.15);
+ }
+
 @media (max-width: 980px) {
    .br-layout {
       grid-template-columns: minmax(0, 0.8fr) minmax(300px, 1.2fr);

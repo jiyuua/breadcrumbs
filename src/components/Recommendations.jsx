@@ -93,6 +93,8 @@ export default function Recommendations() {
    const { auth } = useContext(AuthContext);
    const currentUserId = auth?.user?.id;
 
+   const [savedSpots, setSavedSpots] = useState([]);
+
    // itineraries
    const [itineraries, setItineraries] = useState([]);
    const [selectedItineraryId, setSelectedItineraryId] = useState(null);
@@ -163,6 +165,20 @@ export default function Recommendations() {
          setItinerariesLoading(false);
       }
    }, []);
+
+   useEffect(() => {
+      if (!currentUserId) {
+        setSavedSpots([]);
+        return;
+      }
+    
+      axios
+        .get("/saved-spots", { withCredentials: true })
+        .then(({ data }) => setSavedSpots(data))
+        .catch((error) =>
+            console.error("Could not load saved spots:", error)
+        );
+   }, [currentUserId]);
 
    useEffect(() => {
       const timeoutId = setTimeout(fetchItineraries, 0);
@@ -443,6 +459,49 @@ export default function Recommendations() {
       event.preventDefault();
       setSubmittedFilters(filters);
    }
+
+   async function toggleSavedSpot(item) {
+      const placeId = String(item.id);
+    
+      const alreadySaved = savedSpots.some(
+        (spot) => spot.placeId === placeId
+      );
+    
+      try {
+        if (alreadySaved) {
+          await axios.delete(
+            `/saved-spots/${encodeURIComponent(placeId)}`,
+            { withCredentials: true }
+          );
+    
+          setSavedSpots((current) =>
+            current.filter((spot) => spot.placeId !== placeId)
+          );
+          window.dispatchEvent(new Event("savedSpotsUpdated"));
+        } else {
+          const { data } = await axios.post(
+            "/saved-spots",
+            {
+              placeId,
+              name: item.name,
+              area: item.borough ?? item.area ?? item.address ?? "",
+              category: item.category ?? "",
+              image: item.image ?? null,
+            },
+            { withCredentials: true }
+          );
+    
+          setSavedSpots((current) => [...current, data]);
+          window.dispatchEvent(new Event("savedSpotsUpdated"));
+         }
+      } catch (error) {
+        console.error("Could not update saved spots:", error);
+        setMessage(
+          error?.response?.data?.message ?? "Could not update saved spots"
+        );
+      }
+   }
+
    return (
       <div className="br-page br-embedded">
          <main className="br-main">
@@ -544,9 +603,25 @@ export default function Recommendations() {
                            <article className="br-card" key={item.id}>
                               <div className="br-card-heading">
                                  <span className="br-category">{item.category}</span>
+
                                  {alreadyAdded && (
                                     <span className="br-added-label">In itinerary</span>
                                  )}
+
+                                 <button
+                                    type="button"
+                                    className="br-save-button"
+                                    aria-label={
+                                       savedSpots.some((spot) => spot.placeId === String(item.id))
+                                       ? `Remove ${item.name} from saved spots`
+                                       : `Save ${item.name}`
+                                    }
+                                    onClick={() => toggleSavedSpot(item)}
+                                 >
+                                    {savedSpots.some((spot) => spot.placeId === String(item.id))
+                                       ? "♥"
+                                       : "♡"}
+                                 </button>
                               </div>
 
                               <h3>{item.name}</h3>
