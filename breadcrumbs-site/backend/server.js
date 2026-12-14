@@ -2356,28 +2356,18 @@ const GOOGLE_PLACE_TYPES = {
 
 const INTEREST_SEARCH_TERMS = {
    restaurant: {
-      "Art & Culture": "cafe gallery",
-      Fashion: "fashion cafe",
-      "Food & Beverage": "dining",
-      "Beauty & Self-Care": "tea cafe",
-      "Sports & Wellness": "healthy restaurant",
-      Music: "live music restaurant",
-      "Volunteering & Community": "community cafe",
-      "Movies & Games": "casual restaurant",
-      Outdoors: "outdoor dining",
-      "History & Landmarks": "historic restaurant",
+      "Food & Beverage": "dining food restaurant drinks",
    },
    attraction: {
-      "Art & Culture": "art museum gallery",
-      Fashion: "fashion district",
-      "Food & Beverage": "food market",
-      "Beauty & Self-Care": "spa wellness",
-      "Sports & Wellness": "sports recreation",
-      Music: "live music venue",
-      "Volunteering & Community": "community center",
-      "Movies & Games": "cinema arcade",
-      Outdoors: "park outdoor",
-      "History & Landmarks": "historic landmark museum",
+      "Art & Culture": "art museum gallery theatre cultural dance",
+      Fashion: "fashion district shopping mall clothing",
+      "Beauty & Self-Care": "spa wellness makeup skincare facials massages",
+      "Sports & Wellness": "sports recreation park hike yoga dance",
+      Music: "live music venue concerts",
+      "Volunteering & Community": "community center social services volunteer",
+      "Movies & Games": "cinema arcade movie",
+      Outdoors: "park outdoor mountain ",
+      "History & Landmarks": "historic landmark museum statue",
    },
 };
 
@@ -2434,16 +2424,8 @@ app.get("/api/recommendations", async (req, res) => {
    }
 
    const { category, q = "", borough = "", interest = "" } = req.query;
-   const validBoroughs = [
-      "Manhattan",
-      "Brooklyn",
-      "Queens",
-      "Bronx",
-      "Staten Island",
-   ];
-   const validInterests = Object.keys(
-      INTEREST_SEARCH_TERMS[category] ?? {},
-   );
+   const validBoroughs = ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"];
+   const validInterests = Object.keys(INTEREST_SEARCH_TERMS[category] ?? {});
 
    if (
       typeof category !== "string" ||
@@ -2459,10 +2441,7 @@ app.get("/api/recommendations", async (req, res) => {
    }
 
    const allowedCategories = INTEREST_CATEGORY_MAP[interest];
-   if (
-      allowedCategories &&
-      !allowedCategories.includes(category)
-   ) {
+   if (allowedCategories && !allowedCategories.includes(category)) {
       return res.json({ recommendations: [] });
    }
 
@@ -2478,12 +2457,8 @@ app.get("/api/recommendations", async (req, res) => {
          select: { interests: true, boroughs: true },
       });
 
-      const interests = interest
-         ? [interest]
-         : (preferences?.interests ?? []);
-      const boroughs = borough
-         ? [borough]
-         : (preferences?.boroughs ?? []);
+      const interests = interest ? [interest] : (preferences?.interests ?? []);
+      const boroughs = borough ? [borough] : (preferences?.boroughs ?? []);
       const interestTerms = interests
          .map((interest) => INTEREST_SEARCH_TERMS[category]?.[interest])
          .filter(Boolean)
@@ -2521,7 +2496,7 @@ app.get("/api/recommendations", async (req, res) => {
                   textQuery,
                   includedType: GOOGLE_PLACE_TYPES[category],
                   strictTypeFiltering: true,
-                  // rankPreference: "POPULARITY",
+                  rankPreference: "RELEVANCE",
                   pageSize: 10,
                }),
             },
