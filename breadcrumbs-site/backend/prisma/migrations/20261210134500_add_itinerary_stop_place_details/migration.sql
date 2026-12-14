@@ -1,0 +1,6 @@
+ALTER TABLE "ItineraryStop"
+ADD COLUMN "placeName" TEXT,
+ADD COLUMN "address" TEXT,
+ADD COLUMN "latitude" DOUBLE PRECISION,
+ADD COLUMN "longitude" DOUBLE PRECISION,
+ADD COLUMN "category" TEXT;

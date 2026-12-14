@@ -17,7 +17,6 @@ function App() {
          <Route path="/" element={<LandingPage />} />
          <Route path="/login" element={<Login />} />
          <Route path="/signup" element={<Signup />} />
-
          {/* Pages that require users to log in */}
          <Route element={<RequiredAuth />}>
             <Route path="/profile" element={<Profile />} />

@@ -90,7 +90,7 @@
   
   .login-inner {
     width: 100%;
-    max-width: 425px;
+    max-width: 460px;
   }
   
   .nyc-emblem {
@@ -350,48 +350,57 @@
     display: none;
   }
   
-  @media (max-width: 760px) {
-    .breadcrumbs-login {
-      display: block;
-      width: calc(100% - 24px);
-      min-height: auto;
-      margin: 20px auto 35px;
-      border-radius: 20px;
-    }
-  
-    .login-hero {
-      min-height: 230px;
-    }
-  
-    .login-card {
-      min-height: auto;
-      padding: 35px 23px 38px;
-    }
-  
-    .login-inner {
-      max-width: 425px;
-      margin: 0 auto;
-    }
-  
-    .login-brand {
-      font-size: 38px;
-    }
-  
-    .login-description {
-      font-size: 13px;
-    }
-  
-    .nyc-emblem {
-      top: 15px;
-      right: 15px;
-      width: 48px;
-      height: 48px;
-      font-size: 10px;
-    }
-  
-    .social-login {
-      grid-template-columns: 1fr 1fr;
-    }
+  .breadcrumbs-login {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    width: min(1500px, calc(100% - 48px));
+    min-height: 760px;
+    margin: 35px auto 50px;
+    overflow: hidden;
+    border: 1px solid #e8e1d7;
+    border-radius: 28px;
+    background: #fffdf9;
+    box-shadow: 0 20px 60px rgba(64, 48, 30, 0.06);
+    color: #25211c;
+    font-family: "Inter", Arial, sans-serif;
+  }
+
+  .login-hero {
+    position: relative;
+    min-width: 0;
+    min-height: 760px;
+    overflow: hidden;
+    background: #ddd0bc;
+  }
+
+  .login-card {
+    min-height: auto;
+    padding: 35px 23px 38px;
+  }
+
+  .login-inner {
+    max-width: 425px;
+    margin: 0 auto;
+  }
+
+  .login-brand {
+    font-size: 38px;
+  }
+
+  .login-description {
+    font-size: 13px;
+  }
+
+  .nyc-emblem {
+    top: 15px;
+    right: 15px;
+    width: 48px;
+    height: 48px;
+    font-size: 10px;
+  }
+
+  .social-login {
+    grid-template-columns: 1fr 1fr;
   }
 
   html,
@@ -405,3 +414,25 @@
     border: none !important;
     box-shadow: none !important;
   }  
+
+/* Override global section styles ONLY on the login page */
+.breadcrumbs-login > .login-hero,
+.breadcrumbs-login > .login-card {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding: 0;
+}
+
+.breadcrumbs-login > .login-hero {
+  display: block;
+  position: relative;
+  overflow: hidden;
+}
+
+.breadcrumbs-login > .login-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px clamp(24px, 4vw, 60px);
+}
