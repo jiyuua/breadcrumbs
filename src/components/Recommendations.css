@@ -479,6 +479,159 @@
    color: var(--br-muted);
    font-size: 11px;
 }
+
+.br-filter-form {
+   display: grid;
+   grid-template-columns: minmax(180px, 1fr) 180px 180px auto;
+   gap: 10px;
+   margin-bottom: 24px;
+}
+
+.br-filter-form input,
+.br-filter-form select,
+.br-plan-form input,
+.br-plan-form select,
+.br-invite-form select {
+   min-height: 42px;
+   padding: 9px 12px;
+   border: 1px solid var(--br-border);
+   border-radius: 10px;
+   background: #fff;
+   color: var(--br-ink);
+}
+
+.br-filter-form button,
+.br-plan-form button,
+.br-invite-form button {
+   padding: 9px 15px;
+   border: 0;
+   border-radius: 10px;
+   background: var(--br-teal);
+   color: #fff;
+   font-weight: 700;
+}
+
+.br-plan-list {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   margin-bottom: 16px;
+}
+
+.br-plan-button {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+   width: 100%;
+   padding: 12px;
+   border: 1px solid var(--br-border);
+   border-radius: 11px;
+   background: #fff;
+   text-align: left;
+}
+
+.br-plan-button-active {
+   border-color: var(--br-teal);
+   background: #edf2eb;
+}
+
+.br-plan-button small {
+   color: var(--br-muted);
+}
+
+.br-new-plan-button {
+   width: 100%;
+   padding: 10px 12px;
+   border: 1px dashed #c9d6cb;
+   border-radius: 10px;
+   background: #f7faf6;
+   color: var(--br-teal);
+   font-size: 11px;
+   font-weight: 700;
+}
+
+.br-back-button {
+   margin-bottom: 14px;
+   padding: 0;
+   border: 0;
+   background: transparent;
+   color: var(--br-teal);
+   font-size: 11px;
+   font-weight: 700;
+}
+
+.br-selected-itinerary {
+   margin-top: 18px;
+   padding-top: 18px;
+   border-top: 1px solid var(--br-border);
+   padding: 5%;
+}
+
+.br-selected-heading {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   margin-bottom: 14px;
+}
+
+.br-selected-heading h3 {
+   margin-bottom: 5px;
+   font-family: "DM Serif Display", Georgia, serif;
+   font-size: 21px;
+   font-weight: 400;
+}
+
+.br-selected-heading small {
+   color: var(--br-muted);
+}
+
+.br-selected-itinerary .br-planner-tabs {
+   margin-bottom: 16px;
+}
+
+.br-plan-form,
+.br-invite-form {
+   display: grid;
+   gap: 8px;
+   margin-top: 14px;
+}
+
+.br-edit-button {
+   padding: 8px 12px;
+   border: 1px solid var(--br-border);
+   border-radius: 9px;
+   background: #fff;
+   color: var(--br-teal);
+   font-weight: 700;
+}
+
+.br-members {
+   margin-top: 22px;
+   padding-top: 18px;
+   border-top: 1px solid var(--br-border);
+}
+
+.br-members h3 {
+   margin-bottom: 12px;
+   font-size: 16px;
+}
+
+.br-member {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   padding: 9px 0;
+}
+
+.br-role-select {
+   padding: 7px;
+   border: 1px solid var(--br-border);
+   border-radius: 8px;
+   background: #fff;
+}
+
 @media (max-width: 980px) {
    .br-layout {
       grid-template-columns: minmax(0, 0.8fr) minmax(300px, 1.2fr);
@@ -494,6 +647,10 @@
    .br-planning {
       display: flex;
       flex-direction: column;
+   }
+
+   .br-filter-form {
+      grid-template-columns: 1fr;
    }
 }
 
