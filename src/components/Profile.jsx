@@ -8,6 +8,7 @@ import Recommendations from "./Recommendations";
 import { AuthContext } from "../context/AuthContext";
 import axios from "../api/axios";
 import PreferencesForm from "./PreferencesForm";
+import Friends from "./Friends";
 const initialSpots = [
    {
       id: 1,
@@ -406,36 +407,11 @@ export default function Profile() {
                {active === "map" && <FriendsMap />}
                {active === "memories" && <Memories />}
 
-               {active === "friends" && (
-                  <section className="bp-panel">
-                     <div className="bp-section-heading">
-                        <div>
-                           <span className="bp-eyebrow">YOUR NYC CREW</span>
-                           <h2>♧ My Friends</h2>
-                        </div>
-                        <button
-                           className="bp-link-button"
-                           onClick={() => setNotice("Friend invitations coming soon!")}>
-                           + Invite a friend
-                        </button>
-                     </div>
-
-                     <div className="bp-friends-grid">
-                        {friends.map((friend) => (
-                           <article className="bp-friend-card" key={friend.name}>
-                              <span
-                                 className="bp-friend-avatar"
-                                 style={{ background: friend.color }}>
-                                 {friend.name[0]}
-                              </span>
-                              <h3>{friend.name}</h3>
-                              <p>⌖ {friend.location}</p>
-                              <button onClick={() => choose("map")}>See on map →</button>
-                           </article>
-                        ))}
-                     </div>
-                  </section>
-               )}
+  {active === "friends" && (
+  <section className="bp-panel">
+    <Friends />
+  </section>
+)}
             </main>
          </div>
 
