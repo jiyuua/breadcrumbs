@@ -1665,48 +1665,88 @@ function canEditItinerary(access, userId) {
    );
 }
 
+const PLACE_CATEGORIES = [
+   "Food & Drink",
+   "Arts & Culture",
+   "Nature & Outdoors",
+   "History & Landmarks",
+   "Entertainment",
+   "Shopping & Fashion",
+   "Wellness",
+   "Sports & Recreation",
+   "Community",
+   "Other",
+];
+
 function getPlaceCategory(types = []) {
-   if (
-     types.some((type) =>
-       ["restaurant", "bar", "cafe", "bakery", "meal_takeaway", "meal_delivery"].includes(type)
-     )
-   ) {
-     return "Food";
-   }
- 
-   if (
-     types.some((type) =>
-       ["park", "national_park", "garden", "hiking_area"].includes(type)
-     )
-   ) {
-     return "Nature";
-   }
- 
-   if (
-     types.some((type) =>
-       ["museum", "art_gallery", "performing_arts_theater"].includes(type)
-     )
-   ) {
-     return "Culture";
-   }
- 
-   if (
-     types.some((type) =>
-       ["tourist_attraction", "observation_wheel"].includes(type)
-     )
-   ) {
-     return "Views";
-   }
- 
-   if (
-     types.some((type) =>
-       ["amusement_park", "bowling_alley", "adventure_sports_center"].includes(type)
-     )
-   ) {
-     return "Adventure";
-   }
- 
-   return "Other";
+   const categoryTypes = [
+      {
+         category: "Food & Drink",
+         types: [
+            "restaurant",
+            "bar",
+            "cafe",
+            "bakery",
+            "meal_takeaway",
+            "meal_delivery",
+            "coffee_shop",
+         ],
+      },
+      {
+         category: "Arts & Culture",
+         types: ["museum", "art_gallery", "performing_arts_theater", "cultural_landmark"],
+      },
+      {
+         category: "Nature & Outdoors",
+         types: ["park", "national_park", "garden", "hiking_area", "beach", "campground"],
+      },
+      {
+         category: "History & Landmarks",
+         types: ["historical_landmark", "monument", "tourist_attraction"],
+      },
+      {
+         category: "Entertainment",
+         types: [
+            "amusement_park",
+            "bowling_alley",
+            "adventure_sports_center",
+            "movie_theater",
+            "casino",
+            "night_club",
+            "observation_wheel",
+         ],
+      },
+      {
+         category: "Shopping & Fashion",
+         types: ["clothing_store", "shopping_mall", "department_store", "store"],
+      },
+      {
+         category: "Wellness",
+         types: ["spa", "beauty_salon", "massage", "yoga"],
+      },
+      {
+         category: "Sports & Recreation",
+         types: [
+            "sports_complex",
+            "stadium",
+            "arena",
+            "sports_activity_location",
+            "golf_course",
+            "gym",
+            "fitness_center",
+         ],
+      },
+      {
+         category: "Community",
+         types: ["community_center", "social_services", "place_of_worship"],
+      },
+   ];
+
+   const match = categoryTypes.find(({ types: categoryTypeNames }) =>
+      types.some((type) => categoryTypeNames.includes(type)),
+   );
+
+   return match?.category ?? "Other";
 }
 
 // create an itinerary
@@ -1988,7 +2028,7 @@ app.post("/api/itineraries/:id/stops", async (req, res) => {
       typeof body.placeId !== "string" ||
       !body.placeId.trim() ||
       !placeName ||
-      !["restaurant", "attraction"].includes(body.category) ||
+      !PLACE_CATEGORIES.includes(body.category) ||
       (body.latitude != null && !Number.isFinite(body.latitude)) ||
       (body.longitude != null && !Number.isFinite(body.longitude))
    ) {
@@ -2400,32 +2440,32 @@ const GOOGLE_PLACE_TYPES = {
 
 const INTEREST_SEARCH_TERMS = {
    restaurant: {
-      "Food & Beverage": "dining food restaurant drinks",
+      "Food & Drink": "dining food restaurant drinks",
    },
    attraction: {
-      "Art & Culture": "art museum gallery theatre cultural dance",
-      Fashion: "fashion district shopping mall clothing",
-      "Beauty & Self-Care": "spa wellness makeup skincare facials massages",
-      "Sports & Wellness": "sports recreation park hike yoga dance",
-      Music: "live music venue concerts",
-      "Volunteering & Community": "community center social services volunteer",
-      "Movies & Games": "cinema arcade movie",
-      Outdoors: "park outdoor mountain ",
+      "Arts & Culture": "art museum gallery theatre cultural dance",
+      "Nature & Outdoors": "park outdoor nature hiking",
       "History & Landmarks": "historic landmark museum statue",
+      Entertainment: "cinema arcade amusement entertainment",
+      "Shopping & Fashion": "fashion district shopping mall clothing",
+      Wellness: "spa wellness makeup skincare facials massages",
+      "Sports & Recreation": "sports recreation gym yoga dance",
+      Community: "community center social services volunteer",
+      Other: "",
    },
 };
 
 const INTEREST_CATEGORY_MAP = {
-   "Art & Culture": ["attraction"],
-   Fashion: ["attraction"],
-   "Food & Beverage": ["restaurant"],
-   "Beauty & Self-Care": ["attraction"],
-   "Sports & Wellness": ["attraction"],
-   Music: ["attraction"],
-   "Volunteering & Community": ["attraction"],
-   "Movies & Games": ["attraction"],
-   Outdoors: ["attraction"],
+   "Food & Drink": ["restaurant"],
+   "Arts & Culture": ["attraction"],
+   "Nature & Outdoors": ["attraction"],
    "History & Landmarks": ["attraction"],
+   Entertainment: ["attraction"],
+   "Shopping & Fashion": ["attraction"],
+   Wellness: ["attraction"],
+   "Sports & Recreation": ["attraction"],
+   Community: ["attraction"],
+   Other: ["attraction"],
 };
 
 const configuredPlacesDailyLimit = Number.parseInt(
@@ -2632,88 +2672,88 @@ app.get("/api/recommendations", async (req, res) => {
 // Get the logged-in user's saved spots
 app.get("/api/saved-spots", async (req, res) => {
    try {
-     const userId = req.session.userId;
- 
-     if (!userId) {
-       return res.status(401).json({ message: "Not authenticated" });
-     }
- 
-     const spots = await prisma.savedSpot.findMany({
-       where: { userId },
-       orderBy: { createdAt: "desc" },
-     });
- 
-     res.status(200).json(spots);
+      const userId = req.session.userId;
+
+      if (!userId) {
+         return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const spots = await prisma.savedSpot.findMany({
+         where: { userId },
+         orderBy: { createdAt: "desc" },
+      });
+
+      res.status(200).json(spots);
    } catch (error) {
-     console.error("Error fetching saved spots:", error);
-     res.status(500).json({ message: "Failed to fetch saved spots" });
+      console.error("Error fetching saved spots:", error);
+      res.status(500).json({ message: "Failed to fetch saved spots" });
    }
- });
- 
- // Save a spot for the logged-in user
- app.post("/api/saved-spots", async (req, res) => {
+});
+
+// Save a spot for the logged-in user
+app.post("/api/saved-spots", async (req, res) => {
    try {
-     const userId = req.session.userId;
- 
-     if (!userId) {
-       return res.status(401).json({ message: "Not authenticated" });
-     }
- 
-     const { placeId, name, area, category, image } = req.body;
- 
-     if (!placeId || !name) {
-       return res.status(400).json({
-         message: "placeId and name are required",
-       });
-     }
- 
-     const spot = await prisma.savedSpot.upsert({
-       where: {
-         userId_placeId: {
-           userId,
-           placeId: String(placeId),
+      const userId = req.session.userId;
+
+      if (!userId) {
+         return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const { placeId, name, area, category, image } = req.body;
+
+      if (!placeId || !name) {
+         return res.status(400).json({
+            message: "placeId and name are required",
+         });
+      }
+
+      const spot = await prisma.savedSpot.upsert({
+         where: {
+            userId_placeId: {
+               userId,
+               placeId: String(placeId),
+            },
          },
-       },
-       update: { name, area, category, image },
-       create: {
-         userId,
-         placeId: String(placeId),
-         name,
-         area,
-         category,
-         image,
-       },
-     });
- 
-     res.status(200).json(spot);
+         update: { name, area, category, image },
+         create: {
+            userId,
+            placeId: String(placeId),
+            name,
+            area,
+            category,
+            image,
+         },
+      });
+
+      res.status(200).json(spot);
    } catch (error) {
-     console.error("Error saving spot:", error);
-     res.status(500).json({ message: "Failed to save spot" });
+      console.error("Error saving spot:", error);
+      res.status(500).json({ message: "Failed to save spot" });
    }
- });
- 
- // Remove a saved spot
- app.delete("/api/saved-spots/:placeId", async (req, res) => {
+});
+
+// Remove a saved spot
+app.delete("/api/saved-spots/:placeId", async (req, res) => {
    try {
-     const userId = req.session.userId;
- 
-     if (!userId) {
-       return res.status(401).json({ message: "Not authenticated" });
-     }
- 
-     await prisma.savedSpot.deleteMany({
-       where: {
-         userId,
-         placeId: req.params.placeId,
-       },
-     });
- 
-     res.status(200).json({ message: "Spot removed from saved spots" });
+      const userId = req.session.userId;
+
+      if (!userId) {
+         return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      await prisma.savedSpot.deleteMany({
+         where: {
+            userId,
+            placeId: req.params.placeId,
+         },
+      });
+
+      res.status(200).json({ message: "Spot removed from saved spots" });
    } catch (error) {
-     console.error("Error removing saved spot:", error);
-     res.status(500).json({ message: "Failed to remove saved spot" });
+      console.error("Error removing saved spot:", error);
+      res.status(500).json({ message: "Failed to remove saved spot" });
    }
- });
+});
 
 app.listen(PORT, () => {
    console.log(`Server running on http://localhost:${PORT}`);

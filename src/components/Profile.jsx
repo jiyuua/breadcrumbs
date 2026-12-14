@@ -10,6 +10,7 @@ import axios from "../api/axios";
 import PreferencesForm from "./PreferencesForm";
 import Friends from "./Friends";
 import defaultSpotImage from "../assets/logo.png";
+import { SAVED_SPOT_CATEGORIES } from "../data/savedSpotCategories";
 
 const initialSpots = [
    {
@@ -49,6 +50,8 @@ const initialSpots = [
    },
 ];
 
+const SAVED_SPOT_FILTER_OPTIONS = ["All", ...SAVED_SPOT_CATEGORIES];
+
 const friends = [
    { name: "Raissa", location: "Central Park", status: "Online", color: "#B88B6E" },
    { name: "Katherin", location: "SoHo", status: "Online", color: "#BD93AA" },
@@ -84,15 +87,15 @@ const menuItems = [
 ];
 
 function Photo({ src, alt }) {
-  const [error, setError] = useState(false);
+   const [error, setError] = useState(false);
 
-  return (
-    <img
-      src={!src || error ? defaultSpotImage : src}
-      alt={alt}
-      onError={() => setError(true)}
-    />
-  );
+   return (
+      <img
+         src={!src || error ? defaultSpotImage : src}
+         alt={alt}
+         onError={() => setError(true)}
+      />
+   );
 }
 
 export default function Profile() {
@@ -120,50 +123,50 @@ export default function Profile() {
 
    useEffect(() => {
       if (loading) return;
-    
+
       if (!auth?.user) {
-        setSaved([]);
-        setSavedLoading(false);
-        return;
+         setSaved([]);
+         setSavedLoading(false);
+         return;
       }
-    
+
       const fetchSavedSpots = async () => {
-        try {
-          const { data } = await axios.get("/saved-spots", {
-            withCredentials: true,
-          });
-    
-          setSaved(data);
-        } catch (error) {
-          console.error("Error loading saved spots:", error);
-        } finally {
-          setSavedLoading(false);
-        }
+         try {
+            const { data } = await axios.get("/saved-spots", {
+               withCredentials: true,
+            });
+
+            setSaved(Array.isArray(data) ? data : []);
+         } catch (error) {
+            console.error("Error loading saved spots:", error);
+         } finally {
+            setSavedLoading(false);
+         }
       };
-    
+
       setSavedLoading(true);
       fetchSavedSpots();
    }, [auth?.user?.id, loading]);
 
    useEffect(() => {
       const refreshSavedSpots = async () => {
-        try {
-          const { data } = await axios.get("/saved-spots", {
-            withCredentials: true,
-          });
-    
-          setSaved(Array.isArray(data) ? data : []);
-        } catch (error) {
-          console.error("Could not refresh saved spots:", error);
-        }
+         try {
+            const { data } = await axios.get("/saved-spots", {
+               withCredentials: true,
+            });
+
+            setSaved(Array.isArray(data) ? data : []);
+         } catch (error) {
+            console.error("Could not refresh saved spots:", error);
+         }
       };
-    
+
       window.addEventListener("savedSpotsUpdated", refreshSavedSpots);
-    
+
       return () => {
-        window.removeEventListener("savedSpotsUpdated", refreshSavedSpots);
+         window.removeEventListener("savedSpotsUpdated", refreshSavedSpots);
       };
-    }, []);
+   }, []);
 
    useEffect(() => {
       if (!showPreferences) return undefined;
@@ -184,24 +187,19 @@ export default function Profile() {
 
    const toggleSaved = async (spot) => {
       const placeId = String(spot.placeId);
-    
+
       try {
-         const isSaved = saved.some(
-            (item) => item.placeId === placeId
-         );
-    
+         const isSaved = saved.some((item) => item.placeId === placeId);
+
          if (isSaved) {
-            await axios.delete(
-               `/saved-spots/${encodeURIComponent(placeId)}`,
-               { withCredentials: true }
-            );
-      
-            setSaved((previous) =>
-               previous.filter((item) => item.placeId !== placeId)
-            );
+            await axios.delete(`/saved-spots/${encodeURIComponent(placeId)}`, {
+               withCredentials: true,
+            });
+
+            setSaved((previous) => previous.filter((item) => item.placeId !== placeId));
          }
       } catch (error) {
-        console.error("Error updating saved spots:", error);
+         console.error("Error updating saved spots:", error);
       }
    };
 
@@ -219,7 +217,8 @@ export default function Profile() {
 
    const visibleSpots = (saved ?? []).filter((spot) => {
       const matchesCategory =
-         filter === "All" || spot.category === filter;
+         filter === "All" ||
+         spot.category === filter;
 
       const matchesSearch = `${spot.name} ${spot.area || ""}`
          .toLowerCase()
@@ -251,24 +250,29 @@ export default function Profile() {
                   onChange={(e) => setSearch(e.target.value)}
                />
                <div className="bp-filters">
-                  {["All", "Food", "Nature", "Culture", "Views", "Adventure", "Other"].map((item) => (
-                     <button
-                        key={item}
-                        className={filter === item ? "selected" : ""}
-                        onClick={() => setFilter(item)}>
-                        {item}
-                     </button>
-                  ))}
+                  <select
+                     aria-label="Filter saved spots by category"
+                     value={filter}
+                     onChange={(event) => setFilter(event.target.value)}>
+                     {SAVED_SPOT_FILTER_OPTIONS.map((category) => (
+                        <option key={category} value={category}>
+                           {category}
+                        </option>
+                     ))}
+                  </select>
                </div>
             </div>
          )}
 
          {savedLoading ? (
-         <p className="bp-empty">Loading your saved spots...</p>
+            <p className="bp-empty">Loading your saved spots...</p>
          ) : visibleSpots.length ? (
             <div className="bp-spots">
                {visibleSpots.slice(0, preview ? 3 : undefined).map((spot) => (
-                  <article key={spot.id} className="bp-spot" onClick={() => setSelectedSpot(spot)}>
+                  <article
+                     key={spot.id}
+                     className="bp-spot"
+                     onClick={() => setSelectedSpot(spot)}>
                      <div className="bp-spot-image">
                         <Photo src={spot.image} alt={spot.name} />
                         <button
@@ -276,8 +280,8 @@ export default function Profile() {
                            aria-label={`Remove ${spot.name} from saved spots`}
                            onClick={(event) => {
                               event.stopPropagation();
-                              toggleSaved(spot); 
-                           }} >
+                              toggleSaved(spot);
+                           }}>
                            ♥
                         </button>
                      </div>
@@ -470,8 +474,8 @@ export default function Profile() {
                         </div>
                      </div>
 
-                     <SavedSpots 
-                        preview 
+                     <SavedSpots
+                        preview
                         saved={saved}
                         savedLoading={savedLoading}
                         visibleSpots={visibleSpots}
@@ -487,11 +491,11 @@ export default function Profile() {
                {active === "map" && <FriendsMap />}
                {active === "memories" && <Memories />}
 
-  {active === "friends" && (
-  <section className="bp-panel">
-    <Friends />
-  </section>
-)}
+               {active === "friends" && (
+                  <section className="bp-panel">
+                     <Friends />
+                  </section>
+               )}
             </main>
          </div>
 
@@ -571,29 +575,21 @@ export default function Profile() {
          )}
 
          {selectedSpot && (
-            <div
-               className="bp-modal-backdrop"
-               onClick={() => setSelectedSpot(null)}
-            >
+            <div className="bp-modal-backdrop" onClick={() => setSelectedSpot(null)}>
                <section
                   className="bp-modal bp-spot-modal"
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="bp-spot-title"
-                  onClick={(event) => event.stopPropagation()}
-               >
+                  onClick={(event) => event.stopPropagation()}>
                   <button
-                  className="bp-preferences-close"
-                  onClick={() => setSelectedSpot(null)}
-                  aria-label="Close details"
-                  >
-                  ×
+                     className="bp-preferences-close"
+                     onClick={() => setSelectedSpot(null)}
+                     aria-label="Close details">
+                     ×
                   </button>
 
-                  <Photo
-                  src={selectedSpot.image}
-                  alt={selectedSpot.name}
-                  />
+                  <Photo src={selectedSpot.image} alt={selectedSpot.name} />
 
                   <span>{selectedSpot.category}</span>
                   <h2 id="bp-spot-title">{selectedSpot.name}</h2>

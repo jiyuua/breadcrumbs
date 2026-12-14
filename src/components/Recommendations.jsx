@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { AuthContext } from "../context/AuthContext";
 import "leaflet/dist/leaflet.css";
 import axios from "../api/axios";
+import { SAVED_SPOT_CATEGORIES } from "../data/savedSpotCategories";
 import "./Recommendations.css";
 
 function hasValidCoordinates(item) {
@@ -31,29 +32,17 @@ function normalizeStop(stop) {
 }
 
 const BOROUGHS = ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"];
-const INTERESTS = [
-   "Art & Culture",
-   "Fashion",
-   "Food & Beverage",
-   "Beauty & Self-Care",
-   "Sports & Wellness",
-   "Music",
-   "Volunteering & Community",
-   "Movies & Games",
-   "Outdoors",
-   "History & Landmarks",
-];
-const INTEREST_CATEGORY_MAP = {
-   "Art & Culture": ["attraction"],
-   Fashion: ["attraction"],
-   "Food & Beverage": ["restaurant"],
-   "Beauty & Self-Care": ["attraction"],
-   "Sports & Wellness": ["attraction"],
-   Music: ["attraction"],
-   "Volunteering & Community": ["attraction"],
-   "Movies & Games": ["attraction"],
-   Outdoors: ["attraction"],
+const CATEGORY_API_MAP = {
+   "Food & Drink": ["restaurant"],
+   "Arts & Culture": ["attraction"],
+   "Nature & Outdoors": ["attraction"],
    "History & Landmarks": ["attraction"],
+   Entertainment: ["attraction"],
+   "Shopping & Fashion": ["attraction"],
+   Wellness: ["attraction"],
+   "Sports & Recreation": ["attraction"],
+   Community: ["attraction"],
+   Other: ["attraction"],
 };
 const PAGE_SIZE = 4;
 
@@ -113,12 +102,12 @@ export default function Recommendations() {
    const [filters, setFilters] = useState({
       q: "",
       borough: "",
-      interest: "",
+      category: "",
    });
    const [submitFilters, setSubmittedFilters] = useState({
       q: "",
       borough: "",
-      interest: "",
+      category: "",
    });
 
    // itinerary planning
@@ -168,16 +157,14 @@ export default function Recommendations() {
 
    useEffect(() => {
       if (!currentUserId) {
-        setSavedSpots([]);
-        return;
+         setSavedSpots([]);
+         return;
       }
-    
+
       axios
-        .get("/saved-spots", { withCredentials: true })
-        .then(({ data }) => setSavedSpots(data))
-        .catch((error) =>
-            console.error("Could not load saved spots:", error)
-        );
+         .get("/saved-spots", { withCredentials: true })
+         .then(({ data }) => setSavedSpots(data))
+         .catch((error) => console.error("Could not load saved spots:", error));
    }, [currentUserId]);
 
    useEffect(() => {
@@ -194,9 +181,9 @@ export default function Recommendations() {
             const params = {
                q: submitFilters.q.trim(),
                borough: submitFilters.borough || undefined,
-               interest: submitFilters.interest || undefined,
+               interest: submitFilters.category || undefined,
             };
-            const categories = INTEREST_CATEGORY_MAP[submitFilters.interest] ?? [
+            const categories = CATEGORY_API_MAP[submitFilters.category] ?? [
                "restaurant",
                "attraction",
             ];
@@ -211,8 +198,16 @@ export default function Recommendations() {
 
             if (!isMounted) return;
 
+            const loadedRecommendations = responses.flatMap(
+               ({ data }) => data.recommendations ?? [],
+            );
+
             setRecommendations(
-               responses.flatMap(({ data }) => data.recommendations ?? []),
+               submitFilters.category
+                  ? loadedRecommendations.filter(
+                       (item) => item.category === submitFilters.category,
+                    )
+                  : loadedRecommendations,
             );
             setCurrentPage(1);
          } catch (error) {
@@ -462,43 +457,38 @@ export default function Recommendations() {
 
    async function toggleSavedSpot(item) {
       const placeId = String(item.id);
-    
-      const alreadySaved = savedSpots.some(
-        (spot) => spot.placeId === placeId
-      );
-    
+
+      const alreadySaved = savedSpots.some((spot) => spot.placeId === placeId);
+
       try {
-        if (alreadySaved) {
-          await axios.delete(
-            `/saved-spots/${encodeURIComponent(placeId)}`,
-            { withCredentials: true }
-          );
-    
-          setSavedSpots((current) =>
-            current.filter((spot) => spot.placeId !== placeId)
-          );
-          window.dispatchEvent(new Event("savedSpotsUpdated"));
-        } else {
-          const { data } = await axios.post(
-            "/saved-spots",
-            {
-              placeId,
-              name: item.name,
-              area: item.borough ?? item.area ?? item.address ?? "",
-              category: item.category ?? "",
-              image: item.image ?? null,
-            },
-            { withCredentials: true }
-          );
-    
-          setSavedSpots((current) => [...current, data]);
-          window.dispatchEvent(new Event("savedSpotsUpdated"));
+         if (alreadySaved) {
+            await axios.delete(`/saved-spots/${encodeURIComponent(placeId)}`, {
+               withCredentials: true,
+            });
+
+            setSavedSpots((current) =>
+               current.filter((spot) => spot.placeId !== placeId),
+            );
+            window.dispatchEvent(new Event("savedSpotsUpdated"));
+         } else {
+            const { data } = await axios.post(
+               "/saved-spots",
+               {
+                  placeId,
+                  name: item.name,
+                  area: item.borough ?? item.area ?? item.address ?? "",
+                  category: item.category ?? "",
+                  image: item.image ?? null,
+               },
+               { withCredentials: true },
+            );
+
+            setSavedSpots((current) => [...current, data]);
+            window.dispatchEvent(new Event("savedSpotsUpdated"));
          }
       } catch (error) {
-        console.error("Could not update saved spots:", error);
-        setMessage(
-          error?.response?.data?.message ?? "Could not update saved spots"
-        );
+         console.error("Could not update saved spots:", error);
+         setMessage(error?.response?.data?.message ?? "Could not update saved spots");
       }
    }
 
@@ -551,18 +541,18 @@ export default function Recommendations() {
                </select>
 
                <select
-                  value={filters.interest}
+                  value={filters.category}
                   onChange={(event) =>
                      setFilters((current) => ({
                         ...current,
-                        interest: event.target.value,
+                        category: event.target.value,
                      }))
                   }
-                  aria-label="Filter by interest">
-                  <option value="">All interests</option>
-                  {INTERESTS.map((interest) => (
-                     <option key={interest} value={interest}>
-                        {interest}
+                  aria-label="Filter by category">
+                  <option value="">All categories</option>
+                  {SAVED_SPOT_CATEGORIES.map((category) => (
+                     <option key={category} value={category}>
+                        {category}
                      </option>
                   ))}
                </select>
@@ -602,23 +592,28 @@ export default function Recommendations() {
                         return (
                            <article className="br-card" key={item.id}>
                               <div className="br-card-heading">
-                                 <span className="br-category">{item.category}</span>
+                                 <span className="br-category">
+                                    {item.category?.split(" ")[0] ?? "Other"}
+                                 </span>
 
                                  {alreadyAdded && (
-                                    <span className="br-added-label">In itinerary</span>
+                                    <span className="br-added-label">Added</span>
                                  )}
 
                                  <button
                                     type="button"
                                     className="br-save-button"
                                     aria-label={
-                                       savedSpots.some((spot) => spot.placeId === String(item.id))
-                                       ? `Remove ${item.name} from saved spots`
-                                       : `Save ${item.name}`
+                                       savedSpots.some(
+                                          (spot) => spot.placeId === String(item.id),
+                                       )
+                                          ? `Remove ${item.name} from saved spots`
+                                          : `Save ${item.name}`
                                     }
-                                    onClick={() => toggleSavedSpot(item)}
-                                 >
-                                    {savedSpots.some((spot) => spot.placeId === String(item.id))
+                                    onClick={() => toggleSavedSpot(item)}>
+                                    {savedSpots.some(
+                                       (spot) => spot.placeId === String(item.id),
+                                    )
                                        ? "♥"
                                        : "♡"}
                                  </button>

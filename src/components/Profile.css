@@ -474,18 +474,12 @@
   gap: 7px;
 }
 
- #root .bp-page .bp-filters button {
-  padding: 8px 12px;
+ #root .bp-page .bp-filters select {
+  padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: white;
   color: #665f56;
-}
-
- #root .bp-page .bp-filters button.selected {
-  border-color: var(--teal);
-  background: var(--teal);
-  color: white;
 }
 
  #root .bp-page .bp-spots {

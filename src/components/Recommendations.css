@@ -314,6 +314,7 @@
 .br-panel {
    margin-bottom: 0;
    padding: 24px;
+   padding: 5%;
 }
 
 .br-panel-heading {
@@ -516,6 +517,7 @@
    flex-direction: column;
    gap: 8px;
    margin-bottom: 16px;
+   padding: 2%;
 }
 
 .br-plan-button {
@@ -640,11 +642,11 @@
    cursor: pointer;
    color: #e45b75;
    padding: 2px 8px;
- }
- 
- .br-save-button:hover {
+}
+
+.br-save-button:hover {
    transform: scale(1.15);
- }
+}
 
 @media (max-width: 980px) {
    .br-layout {
