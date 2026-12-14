@@ -387,3 +387,34 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.bp-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.bp-memory-delete {
+  background: transparent;
+  border: 1px solid #b94a48;
+  color: #b94a48;
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.bp-memory-delete:hover {
+  background: #b94a48;
+  color: white;
+}
+
+.bp-memory-no-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  background: #f5efe6;
+  color: #8b8175;
+  width: 100%;
+}
