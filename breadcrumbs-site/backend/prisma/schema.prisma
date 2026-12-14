@@ -21,6 +21,8 @@ model User {
 
   ownedItineraries     Itinerary[]       @relation("ItineraryOwner")
   itineraryMemberships ItineraryMember[]
+
+  savedSpots SavedSpot[]
 }
 
 model UserSession {
@@ -158,4 +160,20 @@ model ItineraryStop {
 
   @@unique([itineraryId, placeId])
   @@index([itineraryId, position])
+}
+
+model SavedSpot {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  placeId   String
+  name      String
+  area      String?
+  category  String?
+  image     String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, placeId])
+  @@index([userId])
 }
