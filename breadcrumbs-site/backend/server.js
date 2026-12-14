@@ -1,4 +1,6 @@
-require("dotenv").config();
+require("dotenv").config({
+   path: require("path").resolve(__dirname, ".env"),
+});
 
 const express = require("express");
 const bcrypt = require("bcryptjs");
@@ -1675,14 +1677,14 @@ app.post("/api/itineraries", async (req, res) => {
       typeof title !== "string" ||
       !title.trim() ||
       title.trim().length > 100 ||
-      typeof data !== "string"
+      typeof date !== "string"
    ) {
       return res.status(400).json({ error: "Invalid itinerary" });
    }
 
    const parsedDate = new Date(date);
    if (!Number.isFinite(parsedDate.getTime())) {
-      return res.status(400).json({ error: "Invalid itinerart date" });
+      return res.status(400).json({ error: "Invalid itinerary date" });
    }
 
    try {
@@ -1853,10 +1855,76 @@ app.get("/api/itineraries/:id", async (req, res) => {
    }
 });
 
+// update itinerary
+app.patch("/api/itineraries/:id", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   if (!itineraryId) {
+      return res.status(400).json({ error: "Invalid itinerary ID" });
+   }
+
+   const body = req.body ?? {};
+   const hasTitle = Object.prototype.hasOwnProperty.call(body, "title");
+   const hasDate = Object.prototype.hasOwnProperty.call(body, "date");
+
+   if (!hasTitle && !hasDate) {
+      return res.status(400).json({ error: "Nothing to update" });
+   }
+
+   const updateData = {};
+
+   if (hasTitle) {
+      if (
+         typeof body.title !== "string" ||
+         !body.title.trim() ||
+         body.title.trim().length > 100
+      ) {
+         return res.status(400).json({ error: "Invalid title" });
+      }
+      updateData.title = body.title.trim();
+   }
+
+   if (hasDate) {
+      const parsedDate = new Date(body.date);
+      if (!Number.isFinite(parsedDate.getTime())) {
+         return res.status(400).json({ error: "Invalid date" });
+      }
+      updateData.date = parsedDate;
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+
+      if (!access) {
+         return res.status(404).json({ error: "Itinerary not found" });
+      }
+
+      if (!canEditItinerary(access, req.session.userId)) {
+         return res.status(403).json({
+            error: "You cannot edit this itinerary",
+         });
+      }
+
+      const itinerary = await prisma.itinerary.update({
+         where: { id: itineraryId },
+         data: updateData,
+      });
+      return res.json({ itinerary });
+   } catch (error) {
+      console.error("Updating itinerary failed:", error);
+      return res.status(500).json({
+         error: "Unable to update itinerary",
+      });
+   }
+});
+
 // adding stop to itinerary
 app.post("/api/itineraries/:id/stops", async (req, res) => {
    if (!req.session.userId) {
-      return req.status(401).json({ error: "Not authenticated" });
+      return res.status(401).json({ error: "Not authenticated" });
    }
 
    const itineraryId = parsePositiveInt(req.params.id);
@@ -1980,6 +2048,80 @@ app.delete("/api/itineraries/:id/stops/:stopId", async (req, res) => {
    }
 });
 
+// update friend role
+app.patch("/api/itineraries/:id/members/:userId", async (req, res) => {
+   if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+   }
+
+   const itineraryId = parsePositiveInt(req.params.id);
+   const memberUserId = parsePositiveInt(req.params.userId);
+   const role = req.body?.role;
+
+   if (!itineraryId || !memberUserId || !["EDITOR", "VIEWER"].includes(role)) {
+      return res.status(400).json({
+         error: "Invalid itinerary member",
+      });
+   }
+
+   try {
+      const access = await getItineraryAccess(itineraryId, req.session.userId);
+
+      if (!access) {
+         return res.status(404).json({
+            error: "Itinerary not found",
+         });
+      }
+
+      if (access.ownerId !== req.session.userId) {
+         return res.status(403).json({
+            error: "Only the owner can change friend roles",
+         });
+      }
+
+      const membership = await prisma.itineraryMember.findUnique({
+         where: {
+            itineraryId_userId: {
+               itineraryId,
+               userId: memberUserId,
+            },
+         },
+         select: {
+            status: true,
+         },
+      });
+
+      if (!membership) {
+         return res.status(404).json({
+            error: "Itinerary member not found",
+         });
+      }
+
+      if (membership.status !== "ACCEPTED") {
+         return res.status(409).json({
+            error: "The invitation must be accepted first",
+         });
+      }
+
+      const member = await prisma.itineraryMember.update({
+         where: {
+            itineraryId_userId: {
+               itineraryId,
+               userId: memberUserId,
+            },
+         },
+         data: { role },
+      });
+
+      return res.json({ member });
+   } catch (error) {
+      console.error("Updating itinerary member failed:", error);
+      return res.status(500).json({
+         error: "Unable to update friend role",
+      });
+   }
+});
+
 // invite accepted friend
 app.post("/api/itineraries/:id/invitations", async (req, res) => {
    if (!req.session.userId) {
@@ -2045,7 +2187,7 @@ app.post("/api/itineraries/:id/invitations", async (req, res) => {
          });
       }
 
-      const existing = await prisma.itineraryStop.findUnique({
+      const existing = await prisma.itineraryMember.findUnique({
          where: {
             itineraryId_userId: {
                itineraryId,
@@ -2239,6 +2381,19 @@ const INTEREST_SEARCH_TERMS = {
    },
 };
 
+const INTEREST_CATEGORY_MAP = {
+   "Art & Culture": ["attraction"],
+   Fashion: ["attraction"],
+   "Food & Beverage": ["restaurant"],
+   "Beauty & Self-Care": ["attraction"],
+   "Sports & Wellness": ["attraction"],
+   Music: ["attraction"],
+   "Volunteering & Community": ["attraction"],
+   "Movies & Games": ["attraction"],
+   Outdoors: ["attraction"],
+   "History & Landmarks": ["attraction"],
+};
+
 const configuredPlacesDailyLimit = Number.parseInt(
    process.env.GOOGLE_PLACES_DAILY_LIMIT ?? "100",
    10,
@@ -2278,14 +2433,37 @@ app.get("/api/recommendations", async (req, res) => {
       return res.status(401).json({ error: "Not autheticated" });
    }
 
-   const { category, q = "" } = req.query;
+   const { category, q = "", borough = "", interest = "" } = req.query;
+   const validBoroughs = [
+      "Manhattan",
+      "Brooklyn",
+      "Queens",
+      "Bronx",
+      "Staten Island",
+   ];
+   const validInterests = Object.keys(
+      INTEREST_SEARCH_TERMS[category] ?? {},
+   );
+
    if (
       typeof category !== "string" ||
       !Object.prototype.hasOwnProperty.call(GOOGLE_PLACE_TYPES, category) ||
       typeof q !== "string" ||
-      q.length > 100
+      q.length > 100 ||
+      typeof borough !== "string" ||
+      typeof interest !== "string" ||
+      (borough && !validBoroughs.includes(borough)) ||
+      (interest && !validInterests.includes(interest))
    ) {
       return res.status(400).json({ error: "Invalid search" });
+   }
+
+   const allowedCategories = INTEREST_CATEGORY_MAP[interest];
+   if (
+      allowedCategories &&
+      !allowedCategories.includes(category)
+   ) {
+      return res.json({ recommendations: [] });
    }
 
    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
@@ -2300,8 +2478,12 @@ app.get("/api/recommendations", async (req, res) => {
          select: { interests: true, boroughs: true },
       });
 
-      const interests = preferences?.interests ?? [];
-      const boroughs = preferences?.boroughs ?? [];
+      const interests = interest
+         ? [interest]
+         : (preferences?.interests ?? []);
+      const boroughs = borough
+         ? [borough]
+         : (preferences?.boroughs ?? []);
       const interestTerms = interests
          .map((interest) => INTEREST_SEARCH_TERMS[category]?.[interest])
          .filter(Boolean)
