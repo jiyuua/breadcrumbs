@@ -98,7 +98,7 @@ export default function Profile() {
 
    const [active, setActive] = useState("overview");
    const [menuOpen, setMenuOpen] = useState(false);
-   const [itineraryStops, setItineraryStops] = useState([]);
+
    const [bio, setBio] = useState(
       "Exploring NYC one coffee shop at a time ☕ Food, views, and good company.",
    );
@@ -134,16 +134,6 @@ export default function Profile() {
             ? previous.filter((item) => item !== id)
             : [...previous, id],
       );
-   };
-
-   const addItineraryStop = (stop) => {
-      setItineraryStops((current) =>
-         current.some((item) => item.id === stop.id) ? current : [...current, stop],
-      );
-   };
-
-   const removeItineraryStop = (id) => {
-      setItineraryStops((current) => current.filter((stop) => stop.id !== id));
    };
 
    //  handle logging out
@@ -412,13 +402,7 @@ export default function Profile() {
                )}
 
                {active === "saved" && <SavedSpots />}
-               {active === "recommendations" && (
-                  <Recommendations
-                     stops={itineraryStops}
-                     onAddStop={addItineraryStop}
-                     onRemoveStop={removeItineraryStop}
-                  />
-               )}
+               {active === "recommendations" && <Recommendations />}
                {active === "map" && <FriendsMap />}
                {active === "memories" && <Memories />}
 
